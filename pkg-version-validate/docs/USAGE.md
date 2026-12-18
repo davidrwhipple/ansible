@@ -310,7 +310,12 @@ Server pages      one per server: its system, then EVERY package found,
                   (the text report has no colour: read the words).
                   Under each heading: every package, every installed
                   version (a server can have several kernels), the
-                  newest available, and any errors
+                  newest available, and any errors.
+                  "Latest available" is what an update (dnf update /
+                  apt upgrade) would leave: the newer version if there
+                  is one, else the installed one. (A repository that
+                  has only an older version - e.g. AppStream's php 8.1
+                  under a php 8.2 from Remi - is not an update.)
 ```
 
 The status of a line (on a server's page: of each package):

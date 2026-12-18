@@ -46,7 +46,10 @@
 {%- for r in rows %}{% if rank[r.status] | default(9) < w.r %}{% set w.s = r.status %}{% set w.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
 {{ w.s }}
 {%- endmacro -%}
-{{ rule }}
+{% if pkg_email_greeting | default('') %}
+{{ pkg_email_greeting | wordwrap(78) }}
+
+{% endif %}{{ rule }}
 PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {{ rule }}
 {{ section('Run Summary') }}
@@ -65,8 +68,7 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {%- set acc = namespace(items=[]) %}
 {%- for s in pkg_status_order %}{% set acc.items = acc.items + ['%3d %s' | format(pkg_counts[s] | int, s)] %}{% endfor %}
 
-{{ row('Result', [pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' (servers x words searched)'] + acc.items) }}
-{{ row('Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
+{{ row('Result', acc.items) }}
 {{ section('Package Summary') }}
 {# one line per server and word; every package found is on the server's page #}
 {% set fmt = '%-28s %-16s %6s   %-22s %s' %}

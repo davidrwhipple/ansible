@@ -62,7 +62,8 @@ The report has:
 
   *Latest available* says **Update available (N)** if any of those packages
   has a newer version, **Up to date** if none has, **N/A - Not installed** if nothing
-  installed matches.
+  installed matches. Per package, it is what an update (`dnf update` /
+  `apt upgrade`) would leave: the newer version, else the installed one.
 - **Updates Available**: only the packages that have a newer version
   (server, package, installed, latest).
 - **A page per server**: every package found, grouped by the word that

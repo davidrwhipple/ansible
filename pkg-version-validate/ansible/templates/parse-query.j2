@@ -12,7 +12,11 @@
                         *word*, or the word itself with exact matching)
       server            this server
       installed         [{name, version, arch}]  every installed copy
-      latest            [{name, version, arch, repo}]  newest in the repos
+      latest            [{name, version, arch, repo}]  what an update (dnf
+                        update / apt upgrade) leaves: the update's version
+                        if there is one, else the installed version
+      in_repo_latest    [{...}]  the newest the enabled repos offer (only used
+                        to tell NOT IN REPOS apart)
       update            [{...}]  the newest, when newer than installed
       in_repos          (found nothing installed) how many packages in the
                         repos have the word in their name; -1 = not asked
@@ -70,13 +74,20 @@
 {%- endif -%}
 {#- several installed copies (e.g. kernels): the last one listed, "+N more" -#}
 {%- set iv = f.installed | map(attribute='version') | unique | list -%}
-{%- set lv = f.latest | map(attribute='version') | unique | list -%}
+{#- "Latest available" = what an update would leave: the update's version,
+    else (UP TO DATE) the installed one. (The newest the repos offer can be
+    OLDER than the installed one, e.g. php from Remi while only AppStream is
+    enabled: that is not an update, so it is not shown.) -#}
+{%- set iv_now = f.installed | map(attribute='version') | list -%}
+{%- set shown = f.update if f.update else (f.installed | map('combine', {'repo': f.latest | selectattr('version', 'in', iv_now) | map(attribute='repo') | unique | join(', ')}) | list if status == 'UP TO DATE' else f.latest) -%}
+{%- set lv = shown | map(attribute='version') | unique | list -%}
 {%- set acc.rows = acc.rows + [{
       'match': w,
       'package': name,
       'server': inventory_hostname,
       'installed': f.installed,
-      'latest': f.latest,
+      'latest': shown,
+      'in_repo_latest': f.latest,
       'update': f.update,
       'in_repos': mine.in_repos,
       'errors': errors,
@@ -84,7 +95,7 @@
       'latest_display': 'N/A - Not installed' if status in ['NOT INSTALLED', 'NOT FOUND'] else (lv | join(', ') if lv else '-'),
       'repo_display': (mine.in_repos ~ ' packages in the repos have "' ~ w ~ '" in their name')
                       if not f.installed and mine.in_repos > 0
-                      else (f.latest | map(attribute='repo') | unique | join(', ') or '-'),
+                      else (shown | map(attribute='repo', default='') | select | unique | join(', ') or '-'),
       'status': status}] -%}
 {%- endfor -%}
 {%- endfor -%}

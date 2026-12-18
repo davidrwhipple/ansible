@@ -52,12 +52,10 @@
       ['Search', {'text': pkg_run.search, 'bold': true}],
       ['Servers', pkg_servers | length | string],
       ['Performed by', pkg_run.user],
-      ['Ansible host', pkg_run.controller],
-      ['Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available'],
-      ['Result', {'text': pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' (servers x words searched)', 'bold': true}]] -%}
+      ['Ansible host', pkg_run.controller]] -%}
 {%- set acc = namespace(rows=rows) -%}
 {%- for k in pkg_status_order -%}
-{%- set acc.rows = acc.rows + [['', {'text': pkg_counts[k] ~ ' ' ~ k, 'bold': true,
+{%- set acc.rows = acc.rows + [['Result' if loop.first else '', {'text': pkg_counts[k] ~ ' ' ~ k, 'bold': true,
                                      'color': color_of[k] if pkg_counts[k] | int > 0 else 'grey'}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Run Summary'}, {'type': 'pairs', 'rows': acc.rows}] -%}

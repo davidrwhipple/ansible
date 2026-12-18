@@ -77,19 +77,35 @@
   register: result_sendmail
   when: kernel_email_to | default('') | length > 0
 
+# The email's text and HTML: the reports with a greeting on top (the report
+# files themselves have none).
+- name: "Report 4 - Write the email bodies"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/templates/report.{{ item }}.j2"
+    dest: "{{ kernel_report_folder }}/.mail-body-{{ kr_stamp }}.{{ item }}"
+    mode: "0600"
+  loop: [txt, html]
+  vars:
+    kr_email_greeting: >-
+      Hello, the kernel report run has finished.
+      The full report is attached (PDF, HTML and text).
+  changed_when: false
+  when: kernel_email_to | default('') | length > 0
+
 - name: "Report 4 - Build the email and send it"
   ansible.builtin.command:
     argv: >-
       {{ [(playbook_dir | dirname) ~ '/lib/send-report.sh',
           '--from', kernel_email_from, '--from-name', kernel_email_from_name,
           '--to', kernel_email_to, '--subject', _subject,
-          '--text', kr_prefix ~ '.txt', '--html', kr_prefix ~ '.html',
+          '--text', _body ~ '.txt', '--html', _body ~ '.html',
           '--attach', kr_prefix ~ '.html', '--attach', kr_prefix ~ '.txt',
           '--eml', kr_prefix ~ '.eml', '--sendmail', kernel_sendmail_program]
          + (['--attach', kr_prefix ~ '.pdf'] if result_pdf.rc == 0 else [])
          + ((((kernel_request | default({})).cc | default([])) + kernel_email_cc) | unique | map('regex_replace', '^', '--cc=') | list)
          + ([] if result_sendmail.stat.exists else ['--no-send']) }}
   vars:
+    _body: "{{ kernel_report_folder }}/.mail-body-{{ kr_stamp }}"
     _failed: "{{ kr_rows | rejectattr('ok') | list | length }}"
     _subject: >-
       [kernel-report]{{ (' ' ~ kernel_customer_name | trim) if kernel_customer_name | default('') | trim else '' }}
@@ -100,6 +116,13 @@
   changed_when: false
   failed_when: false
   when: kernel_email_to | default('') | length > 0
+
+- name: "Report 4 - Remove the email bodies"
+  ansible.builtin.file:
+    path: "{{ kernel_report_folder }}/.mail-body-{{ kr_stamp }}.{{ item }}"
+    state: absent
+  loop: [txt, html]
+  changed_when: false
 
 - name: "Report 5 - Tell the user where the report is"
   ansible.builtin.debug:

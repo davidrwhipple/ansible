@@ -383,6 +383,24 @@ take_lock() {
     "wait for it to finish, then type ./4-run.sh again"
 }
 
+#######################################
+# Runs the playbook, then exits with its result: the number the playbook
+# writes in RUN_RESULT_FILE (0 = all fine, 2 = see the report), or
+# ansible-playbook's own exit status if it stopped before writing it.
+#######################################
+run_and_result() {
+  local rc
+  local result_file="${report_dir}/.result-${stamp}"
+  rm -f "${result_file}"
+  RUN_RESULT_FILE="${result_file}" "$@"
+  rc=$?
+  if [[ -s "${result_file}" ]]; then
+    (( rc == 0 )) && rc="$(tr -dc '0-9' <"${result_file}")"
+    rm -f "${result_file}"
+  fi
+  return "${rc:-1}"
+}
+
 main() {
   local rc
   local report
@@ -395,7 +413,7 @@ main() {
   choose_report_folder
   find_servers
   show_summary
-  run_playbook
+  run_and_result run_playbook
   rc=$?
   echo
   echo "Reports and log: ${report_dir}/"

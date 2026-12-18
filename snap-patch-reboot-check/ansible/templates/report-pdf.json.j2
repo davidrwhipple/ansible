@@ -41,6 +41,7 @@
                 ['Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')],
                 ['Requested by', req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>']] -%}
 {%- if patch_request.ticket | default('') %}{% set rows = rows + [['Ticket', patch_request.ticket]] %}{% endif -%}
+{%- if patch_request.reason | default('') %}{% set rows = rows + [['Reason', patch_request.reason]] %}{% endif -%}
 {%- set rows = rows + [['Performed by', patch_run.user],
                        ['Ansible host', patch_run.controller],
                        ['vCenter', patch_run.vcenter.name]]
@@ -64,7 +65,7 @@
 {%- set d = hv.patch_updates | default({}) -%}
 {%- set upd = ('%s upgraded, %s installed, %s removed' | format(d.upgraded, d.installed, d.removed)) if d.transaction | default(false)
               else 'None' if d.pre is defined
-              else ((d.preview.summary | join(', ') or 'None') ~ ' (pending)') if d.preview is defined
+              else ((d.preview.summary | join(', ') ~ ' (pending)') if d.preview.summary | default([]) | length > 0 else 'None') if d.preview is defined
               else '-' -%}
 {%- set result = hv.patch_result | default('NOT RUN') -%}
 {%- set snap = status_text(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-' -%}

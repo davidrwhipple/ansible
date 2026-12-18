@@ -510,7 +510,19 @@
 
     # Email is optional: a missing sendmail or a failed send is a WARNING (shown
     # above; the .eml is saved to resend by hand). Only failed servers fail the run.
-    - name: Exit non-zero if a server failed
+    # The run script (4-run.sh / 7-run.sh) names a result file in RUN_RESULT_FILE
+    # and exits with the number in it: no red "fatal" line for a junior to
+    # worry about (the report already says which servers). Run by hand,
+    # without the run script, the playbook fails here instead.
+    - name: "The result: 0 = no server FAILED, 2 = one or more did"
+      ansible.builtin.copy:
+        content: "{{ 2 if patch_result_counts.FAILED | int > 0 else 0 }}\n"
+        dest: "{{ lookup('env', 'RUN_RESULT_FILE') }}"
+        mode: "0600"
+      changed_when: false
+      when: lookup('env', 'RUN_RESULT_FILE') | length > 0
+
+    - name: "The result: 0 = no server FAILED, 2 = one or more did (run by hand)"
       ansible.builtin.fail:
         msg: "{{ patch_result_counts.FAILED }} server(s) failed. See the report."
-      when: patch_result_counts.FAILED | int > 0
+      when: lookup('env', 'RUN_RESULT_FILE') | length == 0 and patch_result_counts.FAILED | int > 0

@@ -58,6 +58,7 @@ SNAP / PATCH / REBOOT / CHECK REPORT{{ '%74s' | format('*** DRY RUN: no snapshot
 {{ row('Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')) }}
 {{ row('Requested by', req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>') }}
 {% if patch_request.ticket | default('') %}{{ row('Ticket', patch_request.ticket) }}
+{% endif %}{% if patch_request.reason | default('') %}{{ row('Reason', patch_request.reason) }}
 {% endif %}
 {{ row('Performed by', patch_run.user) }}
 {{ row('Ansible host', patch_run.controller) }}
@@ -77,17 +78,17 @@ SNAP / PATCH / REBOOT / CHECK REPORT{{ '%74s' | format('*** DRY RUN: no snapshot
 {%- set d = hv.patch_updates | default({}) %}
 {%- set upd = ('%s up, %s in, %s rm' | format(d.upgraded, d.installed, d.removed)) if d.transaction | default(false)
               else 'None' if d.pre is defined
-              else ((d.preview.summary | join(', ')
+              else (((d.preview.summary | join(', ')
                      | regex_replace('Upgrade (\\d+)', '\\1 up') | regex_replace('Install (\\d+)', '\\1 in')
-                     | regex_replace('Remove (\\d+)', '\\1 rm') | regex_replace('Downgrade (\\d+)', '\\1 down')
-                     or 'None') ~ ' *') if d.preview is defined
+                     | regex_replace('Remove (\\d+)', '\\1 rm') | regex_replace('Downgrade (\\d+)', '\\1 down'))
+                     ~ ' *') if d.preview.summary | default([]) | length > 0 else 'None') if d.preview is defined
               else '-' %}
   {{ '%-28s %-8s %-8s %-22s %-6s %s' | format(h | truncate(28, true, '', 0), hv.patch_result | default('NOT RUN'),
      st(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-', upd | truncate(22, true, '', 0),
      ('Yes' if hv.patch_reboot.done | default(false) else 'No'), hv.patch_after.kernel | default('-')) }}
 {% endfor %}
 {% set pend = namespace(any=false) %}
-{% for h in patch_servers %}{% set d = hostvars[h].patch_updates | default({}) %}{% if d.preview is defined and not d.transaction | default(false) and d.pre is not defined %}{% set pend.any = true %}{% endif %}{% endfor %}
+{% for h in patch_servers %}{% set d = hostvars[h].patch_updates | default({}) %}{% if d.preview is defined and d.preview.summary | default([]) | length > 0 and not d.transaction | default(false) and d.pre is not defined %}{% set pend.any = true %}{% endif %}{% endfor %}
 {% if pend.any %}
 
 {{ note('* = pending: available but not installed.') }}

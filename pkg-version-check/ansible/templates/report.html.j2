@@ -80,7 +80,7 @@
 <div style="max-width:1000px;margin:0 auto;background:#fff;border:1px solid #c9d7ea;padding:0 0 24px">
 <div style="background:#0f4c99;color:#ffffff;padding:18px 28px;margin:0 0 8px">
 <div style="font-size:24px;font-weight:700;color:#ffffff">Package Version Report</div>
-<div style="font-size:13px;color:#ffffff">{% if customer %}{{ customer | e }} &nbsp;&middot;&nbsp; {% endif %}{{ pkg_packages | join(', ') | e }} &nbsp;&middot;&nbsp; Run {{ pkg_run.stamp }} &nbsp;&middot;&nbsp; {{ pkg_run.started }}</div>
+<div style="font-size:13px;color:#ffffff">{% if customer %}<a style="color:#ffffff;text-decoration:none">{{ customer | e }}</a> &nbsp;&middot;&nbsp; {% endif %}<a style="color:#ffffff;text-decoration:none">{{ pkg_packages | join(', ') | e }}</a> &nbsp;&middot;&nbsp; Run {{ pkg_run.stamp }} &nbsp;&middot;&nbsp; {{ pkg_run.started }}</div>
 </div>
 <div style="padding:0 28px">
 

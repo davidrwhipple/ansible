@@ -75,7 +75,7 @@
 {% endif %}
 <div style="background:#0f4c99;color:#ffffff;padding:18px 28px;margin:0 0 8px">
 <div style="font-size:24px;font-weight:700;color:#ffffff">Snap / Patch / Reboot / Check Report</div>
-<div style="font-size:13px;color:#ffffff">{% if patch_customer_name | default('') | trim %}{{ patch_customer_name | default('') | trim | e }} &nbsp;&middot;&nbsp; {% endif %}Run {{ patch_run.stamp }} &nbsp;&middot;&nbsp; {{ patch_run.started }}{% if patch_run.dry_run | bool %} &nbsp;&middot;&nbsp; <b>DRY RUN:</b> no snapshot, update or reboot{% endif %}</div>
+<div style="font-size:13px;color:#ffffff">{% if patch_customer_name | default('') | trim %}<a style="color:#ffffff;text-decoration:none">{{ patch_customer_name | default('') | trim | e }}</a> &nbsp;&middot;&nbsp; {% endif %}Run {{ patch_run.stamp }} &nbsp;&middot;&nbsp; {{ patch_run.started }}{% if patch_run.dry_run | bool %} &nbsp;&middot;&nbsp; <b>DRY RUN:</b> no snapshot, update or reboot{% endif %}</div>
 </div>
 <div style="padding:0 28px">
 
@@ -89,6 +89,7 @@
 {{ fact('Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')) }}
 {{ fact('Requested by', (req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>') | e) }}
 {% if patch_request.ticket | default('') %}{{ fact('Ticket', patch_request.ticket | e) }}{% endif %}
+{% if patch_request.reason | default('') %}{{ fact('Reason', patch_request.reason | e) }}{% endif %}
 {{ fact('Performed by', patch_run.user | e) }}
 {{ fact('Ansible host', patch_run.controller | e) }}
 {{ fact('vCenter', patch_run.vcenter.name | e) }}
@@ -109,7 +110,7 @@
 <td style="{{ TD }}">{{ hv.patch_os_name | default('-') | e }}</td>
 <td style="{{ TD }}">{{ status(hv.patch_result | default('NOT RUN')) }}</td>
 <td style="{{ TD }}">{{ status(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-' }}</td>
-<td style="{{ TD }}">{% if d.transaction | default(false) %}{{ d.upgraded }} upgraded, {{ d.installed }} installed, {{ d.removed }} removed{% elif d.pre is defined %}None{% elif d.preview is defined %}{{ d.preview.summary | join(', ') or 'None' }} <i>(pending)</i>{% else %}-{% endif %}</td>
+<td style="{{ TD }}">{% if d.transaction | default(false) %}{{ d.upgraded }} upgraded, {{ d.installed }} installed, {{ d.removed }} removed{% elif d.pre is defined %}None{% elif d.preview is defined %}{% if d.preview.summary | default([]) | length > 0 %}{{ d.preview.summary | join(', ') }} <i>(pending)</i>{% else %}None{% endif %}{% else %}-{% endif %}</td>
 <td style="{{ TD }}">{{ 'Yes' if hv.patch_reboot.done | default(false) else 'No' }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ hv.patch_after.kernel | default('-') | e }}</td>
 </tr>

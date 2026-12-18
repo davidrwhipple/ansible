@@ -1,79 +1,109 @@
-{#- Text report: one summary file covering every server.
-    The rows come from templates/rows.j2 (kr_rows), sorted and numbered.
-    The HTML and PDF reports have the same sections, in the same order:
-      the top, SUMMARY (one line per server), DETAILS (per server).
-    Each column is as wide as its longest value, so the table stays lined
-    up whatever the host names or kernel versions. -#}
-{% set rows = kr_rows %}
-{% set customer = kernel_customer_name | default('') | trim %}
-{% set heads = ['SERVER COUNT', 'HOST', 'OS', 'LAST REBOOT', 'LAST OS UPDATE', 'LAST KERNEL UPDATE', 'KERNEL LOCKED', 'RUNNING KERNEL'] %}
-{% set keys = ['num', 'host', 'os', 'boot', 'dnf', 'upd', 'lock', 'kern'] %}
-{% set w = [] %}
-{% for k in keys %}
-{% set _ = w.append(([heads[loop.index0] | length] + (rows | map(attribute=k) | map('length') | list)) | max) %}
-{% endfor %}
-{% set bar = [w | sum + 2 * (w | length - 1) + 2, 60] | max %}
-{{ '=' * bar }}
- KERNEL UPDATE REPORT
-{{ '=' * bar }}
-{% if customer %}
- Prepared for  : {{ customer }}
-{% endif %}
- Date          : {{ kr_started_at[:10] }}
- Started       : {{ kr_started_at[11:] }}
- Finished      : {{ (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) }}
- Duration      : {{ kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's') }}
- Times         : all dates and times are in time zone {{ kernel_tz }}
- Systems       : {{ kr_systems }}
- Hosts checked : {{ rows | length }}
- Performed by  : {{ kr_user }}
- Ansible host  : {{ kr_controller }}
- FAILED        : {{ rows | rejectattr('ok') | list | length }}
+{#- Text report. Plain ASCII.
+    The HTML and PDF reports have the same sections, in the same order, with
+    the same labels, and so do the other two tools' reports
+    (pkg-version-check, snap-patch-reboot-check):
+      Run Summary, Server Summary, then per server: SERVER n OF N, with
+      numbered sections (1. Server Details, 2. Last 3 Kernel Updates).
+    Layout: a section title is underlined with dashes; every "Label:" starts
+    at column 2 and every value at column 33 (row macro); every table is
+    indented 2. The Server Summary table is as wide as its longest values,
+    so it stays lined up whatever the host names or kernel versions
+    (in less, press the right arrow key to see more of it).
+    The rows come from templates/rows.j2 (kr_rows), sorted and numbered. -#}
+{%- set rule = '=' * 110 -%}
+{%- set rows = kr_rows -%}
+{%- set customer = kernel_customer_name | default('') | trim -%}
+{%- set failed = rows | rejectattr('ok') | selectattr('reached') | list | length -%}
+{%- set unreachable = rows | rejectattr('reached') | list | length -%}
+{%- macro wrap(text, indent) -%}
+{{ text | string | wordwrap(108 - indent, break_long_words=true) | indent(indent) }}
+{%- endmacro -%}
+{#- "  Label:                  value" - the value at column 33; a value that is
+    a list gets one item per line, all at column 33 -#}
+{%- macro row(label, value) -%}
+{{ '  %-31s' | format(label ~ ':') }}{{ wrap(value | join('\n') if value is not string and value is iterable else value, 33) }}
+{%- endmacro -%}
+{%- macro section(title) %}
 
-{{ '-' * bar }}
- SUMMARY
-{{ '-' * bar }}
+{{ title }}
+{{ '-' * (title | length) }}
+{%- endmacro -%}
+{%- macro note(text) -%}
+{{ '  Note: ' ~ text }}
+{%- endmacro -%}
+{%- macro state(r) -%}
+{{ 'OK' if r.ok else ('FAILED' if r.reached else 'UNREACHABLE') }}
+{%- endmacro -%}
+{%- set heads = ['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel'] -%}
+{%- set keys = ['num', 'host', 'os', 'boot', 'dnf', 'upd', 'lock', 'kern'] -%}
+{%- set w = [] -%}
+{%- for k in keys -%}
+{%- set _ = w.append(([heads[loop.index0] | length] + (rows | map(attribute=k) | map('length') | list)) | max) -%}
+{%- endfor -%}
+{{ rule }}
+KERNEL UPDATE REPORT{{ '%90s' | format('Run ' ~ kr_stamp) }}
+{{ rule }}
+{{ section('Run Summary') }}
+{% if customer %}
+{{ row('Prepared for', customer) }}
+{% endif %}
+{{ row('Date', kr_started_at[:10]) }}
+{{ row('Started', kr_started_at[11:]) }}
+{{ row('Finished', report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) }}
+{{ row('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
+{{ row('Times', 'all dates and times are in time zone ' ~ kernel_tz) }}
+{{ row('Systems', kr_systems) }}
+{{ row('Servers', rows | length) }}
+{{ row('Performed by', kr_user) }}
+{{ row('Ansible host', kr_controller) }}
+{{ row('Result', [(rows | selectattr('ok') | list | length) ~ ' OK',
+                  failed ~ ' FAILED',
+                  unreachable ~ ' UNREACHABLE']) }}
+{{ section('Server Summary') }}
 {% set cells = [] %}{% for k in keys %}{% set _ = cells.append(heads[loop.index0].ljust(w[loop.index0])) %}{% endfor %}
- {{ (cells | join('  ')).rstrip() }}
+  {{ (cells | join('  ')).rstrip() }}
 {% set cells = [] %}{% for k in keys %}{% set _ = cells.append('-' * w[loop.index0]) %}{% endfor %}
- {{ cells | join('  ') }}
+  {{ cells | join('  ') }}
 {% for r in rows %}
 {% set cells = [] %}{% for k in keys %}{% set _ = cells.append(r[k].ljust(w[loop.index0])) %}{% endfor %}
- {{ (cells | join('  ')).rstrip() }}
+  {{ (cells | join('  ')).rstrip() }}
 {% endfor %}
 
-{{ '-' * bar }}
- DETAILS
-{{ '-' * bar }}
+{{ note('rows are sorted by the last OS update, newest first.') }}
+{{ note('a last kernel update after the last reboot means the new kernel is not') }}
+        in use yet: the server needs a reboot to run it.
+{#- each server starts with \f (form feed): a new page when printed #}
 {% for r in rows %}
-
- {{ r.host }}
+{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ r.host %}
+{{ '\f' }}
+{{ rule }}
+{{ heading }}{{ '%*s' | format(110 - (heading | length), state(r)) }}
+{{ rule }}
 {% if r.ok %}
-   OS                 : {{ r.os }}
-   Last reboot        : {{ r.boot_full }}
+{{ section('1. Server Details') }}
+{{ row('Operating system', r.os) }}
+{{ row('Last reboot', r.boot_full) }}
 {% if r.has_dnf %}
-   Last OS update     : {{ r.dnf_full }} ({{ r.dnf_detail }})
+{{ row('Last OS update', [r.dnf_full, r.dnf_detail]) }}
 {% endif %}
-   Last kernel update : {{ r.upd_full }}
+{{ row('Last kernel update', r.upd_full) }}
 {% if r.has_lock %}
-   Kernel locked      : {{ ('yes - ' ~ r.locked_why) if r.locked else 'no' }}
+{{ row('Kernel locked', ('yes - ' ~ r.locked_why) if r.locked else 'no') }}
 {% endif %}
-   Running kernel     : {{ r.kern }}
-   Last 3 kernel updates (newest first):
-{% set kw = ([0] + (r.kernels | map('length') | list)) | max %}
+{{ row('Running kernel', r.kern) }}
+{{ section('2. Last 3 Kernel Updates (newest first)') }}
+{% set kw = ([6] + (r.kernels | map('length') | list)) | max %}
+  #  {{ 'Kernel'.ljust(kw) }}  Installed
+  -  {{ '-' * kw }}  {{ '-' * 23 }}
 {% for k in r.kernels %}
-     {{ loop.index }}. {{ k.ljust(kw) }}  {{ r.kernel_dates[loop.index0].split() | join(' ') }}
+  {{ loop.index }}  {{ k.ljust(kw) }}  {{ r.kernel_dates[loop.index0].split() | join(' ') }}
 {% endfor %}
 {% else %}
-   Status             : {{ (('UNREACHABLE - ' ~ (r.problem or 'no answer')) if not r.reached else 'FAILED - a step failed (see the log)') }}
-{% if kernel_report_log | default('') %}
-                        The error is in the log: {{ kernel_report_log }}
-{% else %}
-                        See the ansible-playbook output for the error.
-{% endif %}
+{{ section('1. Server Details') }}
+{{ row('Status', ('UNREACHABLE - ' ~ (r.problem or 'no answer')) if not r.reached else 'FAILED - a step failed (see the log)') }}
+{{ row('Why', ('The error is in the log: ' ~ kernel_report_log) if kernel_report_log | default('') else 'The error is in the ansible-playbook output.') }}
 {% endif %}
 {% endfor %}
 
-{{ '=' * bar }}
- End of report
-{{ '=' * bar }}
+{{ '-' * 110 }}
+Generated by kernel_report.yml - run {{ kr_stamp }}{{ (' - ' ~ customer) if customer else '' }}

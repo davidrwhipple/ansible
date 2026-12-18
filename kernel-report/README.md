@@ -42,19 +42,20 @@ formatted). You do not need to know Ansible: the scripts run it for you.
 
 ## What the report says
 
-- **The top**: when, the time zone of every date and time, how many servers,
-  how many FAILED.
-- **SUMMARY**: one line per server, newest last-OS-update first:
+- **Run Summary**: when it ran and how long it took, the time zone of every
+  date and time, how many servers, and how many were OK, FAILED or UNREACHABLE.
+- **Server Summary**: one line per server, newest last OS update first:
 
   ```text
-  SERVER COUNT  HOST         OS           LAST REBOOT           LAST OS UPDATE        LAST KERNEL UPDATE    KERNEL LOCKED  RUNNING KERNEL
-  1             rhel01       RedHat 8.10  2026-12-17 15:20 PST  2026-12-17 15:20 PST  2026-12-16 11:16 PST  no             4.18.0-553.200.1.el8_10.x86_64
+  #  Host                OS           Last reboot           Last OS update        Last kernel update    Kernel locked  Running kernel
+  1  rhel01.example.com  RedHat 8.10  2026-12-17 15:20 PST  2026-12-17 15:20 PST  2026-12-16 11:16 PST  no             4.18.0-553.200.1.el8_10.x86_64
   ```
 
-  A LAST KERNEL UPDATE after the LAST REBOOT means the new kernel is not in
+  A last kernel update after the last reboot means the new kernel is not in
   use yet: the server needs a reboot.
-- **DETAILS**: per server, the last 3 kernels with their install dates, how
-  the last update was run, and why the kernel is locked (if it is).
+- **One part per server** (SERVER n OF N, with its status): 1. Server Details
+  (also how the last update was run, and why the kernel is locked if it is)
+  and 2. Last 3 Kernel Updates, with their install dates.
 
 ## What is where
 

@@ -124,7 +124,19 @@
                 (a copy: {{ kr_prefix }}.eml)
       {% endif %}
 
-- name: "Report 6 - Exit non-zero if a server could not be checked"
+# The run script (4-run.sh / 7-run.sh) names a result file in RUN_RESULT_FILE
+# and exits with the number in it: no red "fatal" line for a junior to
+# worry about (the report already says which servers). Run by hand,
+# without the run script, the playbook fails here instead.
+- name: "Report 6 - The result: 0 = every server checked, 2 = not"
+  ansible.builtin.copy:
+    content: "{{ 2 if kr_rows | rejectattr('ok') | list | length > 0 else 0 }}\n"
+    dest: "{{ lookup('env', 'RUN_RESULT_FILE') }}"
+    mode: "0600"
+  changed_when: false
+  when: lookup('env', 'RUN_RESULT_FILE') | length > 0
+
+- name: "Report 6 - The result: 0 = every server checked, 2 = not (run by hand)"
   ansible.builtin.fail:
     msg: "{{ kr_rows | rejectattr('ok') | list | length }} server(s) could not be checked (UNREACHABLE or FAILED). See the report."
-  when: kr_rows | rejectattr('ok') | list | length > 0
+  when: lookup('env', 'RUN_RESULT_FILE') | length == 0 and kr_rows | rejectattr('ok') | list | length > 0

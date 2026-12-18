@@ -236,33 +236,40 @@ an email or ticket.
 The text, web page and PDF reports have the same parts:
 
 ```text
-The top          when it was made, the time zone of every date and
-                 time, how many servers were checked and how many FAILED
-SUMMARY          ONE line per server, newest "last OS update" first:
-                   SERVER COUNT   1, 2, 3 ...
-                   HOST           the server
-                   OS             e.g. RedHat 8.10, Ubuntu 24.04
-                   LAST REBOOT    when it was last started
-                   LAST OS UPDATE when updates were last applied
-                   LAST KERNEL UPDATE  when the newest kernel was installed
-                   KERNEL LOCKED  yes / no (n/a on Ubuntu)
-                   RUNNING KERNEL the kernel in use now
-DETAILS          one part per server: the same, plus the last 3 kernels
-                 with the date each was installed, and how the last
-                 update was run
+Run Summary      when it ran (date, start, finish, how long), the time
+                 zone of every date and time, which systems, how many
+                 servers, and the Result: how many OK, FAILED and
+                 UNREACHABLE
+Server Summary   ONE line per server, newest "last OS update" first:
+                   #                   1, 2, 3 ...
+                   Host                the server
+                   OS                  e.g. RedHat 8.10, Ubuntu 24.04
+                   Last reboot         when it was last started
+                   Last OS update      when updates were last applied
+                   Last kernel update  when the newest kernel was installed
+                   Kernel locked       yes / no (n/a on Ubuntu)
+                   Running kernel      the kernel in use now
+SERVER n OF N    one part per server, with its status (OK, FAILED or
+                 UNREACHABLE):
+                   1. Server Details   the same, plus how the last update
+                                       was run, and why the kernel is
+                                       locked (if it is)
+                   2. Last 3 Kernel Updates (newest first), with the date
+                                       each was installed
 ```
 
 Things to look for:
 
 ```text
-LAST KERNEL UPDATE is AFTER LAST REBOOT
+Last kernel update is AFTER Last reboot
     A new kernel is installed but not in use yet: the server needs a
     reboot to run it.
-KERNEL LOCKED  yes
-    Updates will not install a new kernel. DETAILS says why
+Kernel locked  yes
+    Updates will not install a new kernel. 1. Server Details says why
     (versionlock, or the file with the exclude= line).
-FAILED
-    The server could not be checked. See WHEN SOMETHING GOES WRONG.
+FAILED or UNREACHABLE
+    The server could not be checked: its part of the report says why.
+    See WHEN SOMETHING GOES WRONG.
 ```
 
 ## When something goes wrong

@@ -42,6 +42,7 @@ A CELL is either plain text, or {"text": "...", "color": "good", "bold": true}
 for a coloured word (colors: brand, good, warn, bad, grey, ink).
 """
 
+import os
 import json
 import sys
 import zlib
@@ -748,8 +749,10 @@ class Document:
             b"trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n"
             % (len(objects) + 1, catalog, index_at)
         )
-        with open(path, "wb") as f:
+        # Readable by you and your group only, like the .txt and .html reports.
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640), "wb") as f:
             f.write(out)
+        os.chmod(path, 0o640)
 
 
 # ----------------------------------------------------------------- main ---

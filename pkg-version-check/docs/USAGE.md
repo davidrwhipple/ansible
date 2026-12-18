@@ -425,6 +425,7 @@ The other folders (no need to touch them):
 Reports: <where you are>/<YYYY-MM-DD>-pkg-version-check/
            pkg-version-check-<word(s)>-<YYYYMMDD-HHMMSS>.txt / .html / .pdf
            pkg-version-check-<word(s)>-<YYYYMMDD-HHMMSS>.eml   (when emailed)
+           (with --exact: pkg-version-check-exact-<word(s)>-...)
            pkg-version-check-<YYYYMMDD-HHMMSS>.log
 Never inside the tool's folder: from there (the usual way) they go to
 ~/pkg-version-check-reports/.

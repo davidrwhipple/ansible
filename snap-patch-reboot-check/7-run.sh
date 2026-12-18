@@ -39,8 +39,9 @@
 #
 # Full instructions: usage.txt (plain text) or docs/USAGE.md.
 #
-# Exit status: 0 = every server SUCCESS/WARNING and the email went out;
-#              non-zero otherwise (see the report).
+# Exit status: 0 = every server SUCCESS or WARNING (email is optional:
+#              not sending it does not change this); non-zero otherwise
+#              (see the report).
 
 set -uo pipefail
 
@@ -292,9 +293,12 @@ check_servers() {
   echo "${LINE}"
   if ! "${HERE}/5-check-servers.sh" --preflight -i "${inventory}"; then
     echo
-    die "the run did not start: fix the problems above (each line says" \
-        "how), then check again with ./5-check-servers.sh." \
-        "Nothing was changed."
+    echo "The run did not start, and nothing was changed: every server in the"
+    echo "list must pass these checks first (also with -l). No report is"
+    echo "written: the lines above say which server, what is wrong and how to"
+    echo "fix it. Fix them, then check again:"
+    procedure_next 5 "" "then this step again"
+    exit 1
   fi
 }
 
@@ -331,9 +335,15 @@ find_servers() {
   mapfile -t hosts < <(ansible "patch_targets:ungrouped" -i "${inventory}" \
                          "${limit_option[@]}" --list-hosts 2>/dev/null \
                        | sed -n '/^ *hosts (/d; s/^ \{2,\}//p')
-  (( ${#hosts[@]} > 0 )) \
-    || die "no servers selected - check the server names in" \
-           "${inventory}${limit:+ and --limit ${limit}}"
+  (( ${#hosts[@]} > 0 )) && return 0
+  if [[ -z "${limit}" ]]; then
+    die "no servers selected - list them in ${inventory}" \
+        "(one name per line; see usage.txt)"
+  fi
+  echo "The names after -l must be written exactly as in ${inventory}," >&2
+  echo "e.g. (the first ones there):" >&2
+  grep -vE '^[[:space:]]*([#;[]|$)' "${inventory}" | awk '{print "    " $1}' | head -n 5 >&2
+  die "no server in ${inventory} matches -l ${limit}"
 }
 
 #######################################
@@ -496,11 +506,6 @@ run_playbook() {
 }
 
 #######################################
-# The whole run: check, ask, run, report where the results are.
-# Arguments:
-#   The command line (see the file header).
-#######################################
-#######################################
 # The procedure banner: where this script is in the procedure.
 #######################################
 banner() {
@@ -531,22 +536,45 @@ next_step() {
   fi
 }
 
+#######################################
+# Runs the playbook, then exits with its result: the number the playbook
+# writes in RUN_RESULT_FILE (0 = all fine, 2 = see the report), or
+# ansible-playbook's own exit status if it stopped before writing it.
+#######################################
+run_and_result() {
+  local rc
+  local result_file="${report_dir}/.result-${stamp}"
+  rm -f "${result_file}"
+  RUN_RESULT_FILE="${result_file}" "$@"
+  rc=$?
+  if [[ -s "${result_file}" ]]; then
+    (( rc == 0 )) && rc="$(tr -dc '0-9' <"${result_file}")"
+    rm -f "${result_file}"
+  fi
+  return "${rc:-1}"
+}
+
+#######################################
+# The whole run: check, ask, run, report where the results are.
+# Arguments:
+#   The command line (see the file header).
+#######################################
 main() {
   local rc
   parse_options "$@"
   banner
   check_setup
   check_requirements
+  find_servers
   check_servers
   choose_report_folder
-  find_servers
   get_requester
   show_summary
   if ! ask " Start the run?"; then
     echo "Nothing done."
     exit 0
   fi
-  run_playbook
+  run_and_result run_playbook
   rc=$?
   echo
   echo "Reports and log: ${report_dir}/"

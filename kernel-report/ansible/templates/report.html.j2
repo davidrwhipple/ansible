@@ -3,13 +3,17 @@
     the pkg-version-check and snap-patch-reboot-check reports. Styles are
     written on each tag ("inline") so the page looks the same when emailed.
     Brand blue #0f4c99, pale blue #e8f0fa.
+    Text on the blue bars is white. Names that look like web addresses
+    (servers) are wrapped in a white <a>: else email programs turn them
+    into light-blue links, hard to read on the blue.
 
     The text and PDF reports have the same sections, in the same order:
       Run Summary, Summary (one line per server), then one part per server.
     The rows come from templates/rows.j2 (kr_rows), sorted and numbered. -#}
 {%- set rows = kr_rows -%}
 {%- set customer = kernel_customer_name | default('') | trim -%}
-{%- set failed = rows | rejectattr('ok') | list | length -%}
+{%- set failed = rows | rejectattr('ok') | selectattr('reached') | list | length -%}
+{%- set unreachable = rows | rejectattr('reached') | list | length -%}
 {%- set H2 = 'font-size:16px;font-weight:600;margin:28px 0 10px;padding:7px 12px;background:#0f4c99;color:#ffffff' -%}
 {%- set H3 = 'font-size:13px;font-weight:600;margin:20px 0 6px;padding:5px 12px;background:#e8f0fa;color:#0f4c99;border-left:3px solid #0f4c99' -%}
 {%- set TABLE = 'border-collapse:collapse;font-size:13px;width:97%;margin:0 0 4px 3%' -%}
@@ -24,7 +28,7 @@
 <span style="display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;font-weight:700;letter-spacing:.3px;color:#fff;white-space:nowrap;background:{{ color }}">{{ text | e }}</span>
 {%- endmacro -%}
 {%- macro status(r) -%}
-{{ label('OK', '#178038') if r.ok else label('FAILED', '#cc2130') }}
+{{ label('OK', '#178038') if r.ok else label('FAILED' if r.reached else 'UNREACHABLE', '#cc2130') }}
 {%- endmacro -%}
 {%- macro fact(name, value) -%}
 <tr><td style="{{ LABEL }}">{{ name | e }}</td><td style="{{ VALUE }}">{{ value }}</td></tr>
@@ -43,7 +47,7 @@
 <div style="max-width:1100px;margin:0 auto;background:#fff;border:1px solid #c9d7ea;padding:0 0 24px">
 <div style="background:#0f4c99;color:#ffffff;padding:18px 28px;margin:0 0 8px">
 <div style="font-size:24px;font-weight:700;color:#ffffff">Kernel Update Report</div>
-<div style="font-size:13px;color:#ffffff">{% if customer %}{{ customer | e }} &nbsp;&middot;&nbsp; {% endif %}{{ rows | length }} server{{ '' if rows | length == 1 else 's' }} &nbsp;&middot;&nbsp; Run {{ kr_stamp | e }} &nbsp;&middot;&nbsp; {{ report_time | e }}</div>
+<div style="font-size:13px;color:#ffffff">{% if customer %}<a style="color:#ffffff;text-decoration:none">{{ customer | e }}</a> &nbsp;&middot;&nbsp; {% endif %}{{ rows | length }} server{{ '' if rows | length == 1 else 's' }} &nbsp;&middot;&nbsp; Run {{ kr_stamp | e }} &nbsp;&middot;&nbsp; {{ report_time | e }}</div>
 </div>
 <div style="padding:0 28px">
 
@@ -56,14 +60,15 @@
 {{ fact('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
 {{ fact('Times', 'all dates and times are in time zone ' ~ (kernel_tz | e)) }}
 {{ fact('Systems', kr_systems | e) }}
-{{ fact('Servers checked', rows | length) }}
+{{ fact('Servers', rows | length) }}
 {{ fact('Performed by', kr_user | e) }}
 {{ fact('Ansible host', kr_controller | e) }}
-{{ fact('Result', '<span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ (rows | length - failed) ~ '</span>' ~ label('OK', '#178038')
-                  ~ '<br><span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ failed ~ '</span>' ~ label('FAILED', '#cc2130' if failed else '#c3c9d1')) }}
+{{ fact('Result', '<span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ (rows | selectattr('ok') | list | length) ~ '</span>' ~ label('OK', '#178038')
+                  ~ '<br><span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ failed ~ '</span>' ~ label('FAILED', '#cc2130' if failed else '#c3c9d1')
+                  ~ '<br><span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ unreachable ~ '</span>' ~ label('UNREACHABLE', '#cc2130' if unreachable else '#c3c9d1')) }}
 </table>
 
-<h2 style="{{ H2 }}">Summary</h2>
+<h2 style="{{ H2 }}">Server Summary</h2>
 <table style="{{ TABLE }}">
 {{ header_row(['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel']) }}
 {% for r in rows %}
@@ -86,7 +91,7 @@
 <p style="{{ NOTE }}">Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).</p>
 
 {% for r in rows %}
-<h2 id="{{ r.host | e }}" style="{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> {{ r.host | e }} &nbsp;{{ status(r) }}</h2>
+<h2 id="{{ r.host | e }}" style="{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ r.host | e }}" style="color:#ffffff;text-decoration:none">{{ r.host | e }}</a> &nbsp;{{ status(r) }}</h2>
 {% if r.ok %}
 <h3 style="{{ H3 }}">1. Server Details</h3>
 <table style="{{ TABLE }}">
@@ -110,6 +115,7 @@
 {% endfor %}
 </table>
 {% else %}
+<h3 style="{{ H3 }}">1. Server Details</h3>
 <table style="{{ TABLE }}">
 {{ fact('Status', '<span style="color:#cc2130">' ~ ((('UNREACHABLE - ' ~ (r.problem or 'no answer')) if not r.reached else 'FAILED - a step failed (see the log)') | e) ~ '</span>') }}
 {{ fact('Why', 'The error is in the log' ~ ((': <span style="' ~ MONO ~ '">' ~ (kernel_report_log | e) ~ '</span>') if kernel_report_log | default('') else ' (the ansible-playbook output).')) }}

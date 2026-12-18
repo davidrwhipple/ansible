@@ -148,6 +148,7 @@ It does three things, and asks before each:
            shows the servers in it, then asks whether to save it
            in settings/settings.yml (then every step uses it, and
            you never need -i)
+        Enter alone does 3.
     For 1: it opens the list in the vi editor. Type your servers'
     names, one per line, RHEL and Ubuntu mixed (each server's OS is
     checked first):

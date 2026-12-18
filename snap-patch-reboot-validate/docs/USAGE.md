@@ -177,7 +177,7 @@ It does three things, and asks before each:
            shows the servers in it, then asks whether to save it
            in settings/settings.yml (then every step uses it, and
            you never need -i)
-        Enter alone does 3.
+        3 is the default: Enter alone, or anything but 1 or 2, does 3.
     For 1: it opens the list in the vi editor. Type your servers'
     names, one per line, in the order to patch them:
 

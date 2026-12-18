@@ -167,12 +167,12 @@ servers_listed() {
     echo " What would you like to do?"
     echo "   1  Open $(shown "${inventory}") (in vi) and type the servers in"
     echo "   2  Show me how to set the list in settings/settings.yml"
-    echo "   3  I have a list (.ini) already: paste where it is   (Enter alone)"
-    read -r -p " Type 1, 2 or 3 and press Enter: " choice || return 1
+    echo "   3  I have a list (.ini) already: paste where it is   (the default)"
+    read -r -p " Type 1, 2 or 3 and press Enter (anything else, or Enter alone: 3): " choice || return 1
     case "${choice}" in
       1) type_servers && return 0 ;;
       2) show_setting; return 1 ;;
-      3 | "") use_own_list && return 0 ;;
+      *) use_own_list && return 0 ;;   # 3, or anything else
     esac
   done
 }

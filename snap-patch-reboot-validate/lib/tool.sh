@@ -55,8 +55,7 @@ procedure_datacenter_lines() {
 }
 
 #######################################
-# The servers in an inventory (the names on their own, or under
-# [patch_targets]), one per line:
+# The servers in an inventory (every group), one per line:
 #   name <TAB> address <TAB> SSH user <TAB> VM name
 # Arguments:
 #   The inventory file.
@@ -67,7 +66,8 @@ procedure_servers() {
   LC_ALL=C.UTF-8 ansible-inventory -i "$1" --playbook-dir "${PROCEDURE_ANSIBLE}" --list 2>/dev/null \
     | jq -r --arg me "${USER:-$(id -un)}" '
         . as $all
-        | ((.ungrouped.hosts // []) + (.patch_targets.hosts // []))[]
+        | ([to_entries[] | select(.key != "_meta") | (.value.hosts // [])[]]
+           | reduce .[] as $x ([]; if any(.[]; . == $x) or $x == "localhost" then . else . + [$x] end))[]
         | . as $h | ($all._meta.hostvars[$h] // {}) as $v
         | [$h,
            # ip= (or ansible_host= written on the line itself; the one
@@ -96,7 +96,8 @@ procedure_setting() {
   [[ -n "$(procedure_servers "${list}")" ]] || list="settings-only,"
   value="$(LC_ALL=C.UTF-8 ansible-inventory -i "${list}" --playbook-dir "${PROCEDURE_ANSIBLE}" --list 2>/dev/null \
     | jq -r --arg k "$1" '
-        ((.ungrouped.hosts // []) + (.patch_targets.hosts // []))[0] as $h
+        ([to_entries[] | select(.key != "_meta") | (.value.hosts // [])[]]
+           | reduce .[] as $x ([]; if any(.[]; . == $x) or $x == "localhost" then . else . + [$x] end))[0] as $h
         | if $h then (._meta.hostvars[$h][$k] // empty) else empty end
         | if type == "string" then . else tojson end')"
   printf '%s' "${value:-${2:-}}"

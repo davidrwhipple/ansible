@@ -189,6 +189,14 @@ It does three things, and asks before each:
 You should see one  [ OK ] ... works  line per server.
 Added servers later? Do step 2 again: it only does what is
 missing.
+
+Another list of servers (not input/inventory.ini)? Give it with -i:
+
+$ ./2-test-ssh.sh -i ~/lists/web-servers.ini
+
+The NEXT lines keep it for you: they say  -i ~/lists/web-servers.ini
+for step 3 and step 4 too. (Without -i, every step uses
+input/inventory.ini.)
 ```
 
 ### Step 3: Test email: ./3-test-email.sh
@@ -520,6 +528,13 @@ room for the snapshot). No snapshot, no update, no reboot.
 Still stuck? The .log file next to the report has every detail.
 
 ## Options, settings and files
+
+2-test-ssh.sh and 3-test-email.sh [options]
+
+```text
+-i FILE        the list of servers (default: input/inventory.ini)
+-h             help
+```
 
 4c-practice-patching.sh and 4d-patch-servers.sh options (all
 optional; give both the same ones):

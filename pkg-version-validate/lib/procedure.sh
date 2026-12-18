@@ -103,8 +103,8 @@ procedure_next() {
   # tool's own runs -l / -r / -o) are kept: the next step must use the same
   # servers.
   [[ " ${PROCEDURE_SERVER_STEPS} " == *" ${step} "* ]] && keep="${PROCEDURE_KEEP_I:-}"
-  [[ " ${PROCEDURE_RUN_STEPS} " == *" ${step} "* ]] \
-    && keep="${keep:+${keep} }${PROCEDURE_KEEP_RUN:-}"
+  [[ " ${PROCEDURE_RUN_STEPS} " == *" ${step} "* && -n "${PROCEDURE_KEEP_RUN:-}" ]] \
+    && keep="${keep:+${keep} }${PROCEDURE_KEEP_RUN}"
   [[ "${step}" == "${PROCEDURE_RUN_EXAMPLE_STEP:-}" && -z "${options}${keep}" ]] \
     && options="${PROCEDURE_RUN_EXAMPLE:-}"
   options="${keep}${keep:+${options:+ }}${options}"

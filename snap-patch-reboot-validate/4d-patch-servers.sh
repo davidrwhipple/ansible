@@ -295,13 +295,13 @@ choose_report_folder() {
 }
 
 #######################################
-# The servers in the inventory: the names listed on their own (Ansible calls
-# them "ungrouped") or under [patch_targets]; only --limit ones, if given.
+# The servers in the inventory (every group, as in the other two tools); only
+# --limit ones, if given.
 #######################################
 find_servers() {
   local limit_option=()
   [[ -n "${limit}" ]] && limit_option=(--limit "${limit}")
-  mapfile -t hosts < <(ansible "patch_targets:ungrouped" -i "${inventory}" \
+  mapfile -t hosts < <(ansible "all:!localhost" -i "${inventory}" \
                          "${limit_option[@]}" --list-hosts 2>/dev/null \
                        | sed -n '/^ *hosts (/d; s/^ \{2,\}//p')
   (( ${#hosts[@]} > 0 )) && return 0

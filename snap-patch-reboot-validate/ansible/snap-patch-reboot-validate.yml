@@ -1,8 +1,7 @@
 ---
 # snap-patch-reboot-validate.yml
 #
-# For every server in the inventory, ONE AT A TIME (the names listed on their
-# own, or under [patch_targets]):
+# For every server in the inventory (every group), ONE AT A TIME:
 #   1. pre-flight   Ansible host: 1-requirements.sh (run by 4d-patch-servers.sh); server:
 #                   SSH + sudo work, supported OS, it is not the Ansible host
 #   2. vCenter      find the VM, confirm it is this server, plan the snapshot
@@ -149,7 +148,7 @@
 
 # ----------------------------------------------------------------------------
 - name: "Snap-patch-reboot-validate | process each server"
-  hosts: "{{ patch_server_group | default('patch_targets:ungrouped') }}"
+  hosts: "{{ patch_server_group | default('all:!localhost') }}"
   gather_facts: false
   # One server at a time through all 7 steps (-e patch_servers_at_once=N for N at a time).
   serial: "{{ patch_servers_at_once | default(1) }}"

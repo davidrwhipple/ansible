@@ -70,14 +70,14 @@
               else '-' -%}
 {%- set result = hv.patch_result | default('NOT RUN') -%}
 {%- set snap = status_text(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-' -%}
-{%- set acc.rows = acc.rows + [[short_name(h), hv.patch_os_name | default('-'),
+{%- set acc.rows = acc.rows + [[short_name(h), patch_purposes[h] | default('') or '-', hv.patch_os_name | default('-'),
                         {'text': result, 'color': color_of[result] | default('ink'), 'bold': true},
                         {'text': snap, 'color': color_of[snap] | default('ink'), 'bold': true}, upd,
                         'Yes' if hv.patch_reboot.done | default(false) else 'No',
                         hv.patch_after.kernel | default('-')]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Server Summary'},
-                                   {'type': 'table', 'columns': ['Server', 'Operating system', 'Result', 'Snapshot', 'Updates', 'Reboot', 'Running kernel'],
+                                   {'type': 'table', 'columns': ['Server', 'Purpose', 'Operating system', 'Result', 'Snapshot', 'Updates', 'Reboot', 'Running kernel'],
                                     'rows': acc.rows}] -%}
 
 {#- ---- one page (or more) per server; its sections are numbered ---- -#}
@@ -88,7 +88,7 @@
 {%- set doc.blocks = doc.blocks + [{'type': 'newpage'}, {'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ': ' ~ short_name(h) ~ '  -  ' ~ result}] -%}
 
 {#- Server Details -#}
-{%- set rows = [['Operating system', hv.patch_os_name | default('-')],
+{%- set rows = [['Purpose', patch_purposes[h] | default('') or '-'], ['Operating system', hv.patch_os_name | default('-')],
                 ['IP address', hv.patch_server_ips | default([]) | join(', ') or '-']] -%}
 {%- if hv.patch_vm.found | default(false) -%}
 {%- set rows = rows + [['VM', hv.patch_vm.name ~ ' (' ~ hv.patch_vm.moid ~ ')'], ['ESXi host', hv.patch_vm.host], ['Guest OS (vCenter)', hv.patch_vm.guest_os]] -%}

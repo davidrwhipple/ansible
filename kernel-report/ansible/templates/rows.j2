@@ -14,6 +14,9 @@
     - host: the server's short name (web01, not web01.example.com), so the
       tables stay narrow; an IP address stays whole, and so does a name
       whose short name two servers share. fqdn: the name as listed.
+    - purpose: the note after # on the server's inventory line, or its
+      purpose= value (templates/purposes.j2); - if none. purpose_short: cut
+      to 30 characters, for the text table.
     - Short fields (boot, upd, dnf) are for the summary table: the time is
       cut to minutes ("2026-12-17 15:20 PST"); the *_full fields keep the
       seconds, for the details. -#}
@@ -21,6 +24,7 @@
 {%- set listed = kr_servers | default([]) -%}
 {%- macro short(h) %}{{ h if h is match('^[0-9.]+$') or ':' in h else h.split('.') | first }}{% endmacro -%}
 {%- set shorts = listed | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | list -%}
+{%- set purposes = lookup('ansible.builtin.template', playbook_dir ~ '/templates/purposes.j2', template_vars={'purpose_servers': listed}) | from_json -%}
 {%- set rows = [] -%}
 {%- for h in kr_servers | default([]) if not hostvars[h].kr_other_os | default(false) -%}
 {%- set hv = hostvars[h] -%}
@@ -29,6 +33,8 @@
 {%- set _ = rows.append({
       'host': h if h is match('^[0-9.]+$') or ':' in h or (shorts | select('equalto', short(h) | string) | list | length) > 1 else short(h) | string,
       'fqdn': h,
+      'purpose': purposes[h] | default('') or '-',
+      'purpose_short': (purposes[h] | default('') or '-') | truncate(30, true, '...', 0),
       'ok': ok,
       'reached': reached,
       'problem': hv.kr_problem | default('') if not reached else '',

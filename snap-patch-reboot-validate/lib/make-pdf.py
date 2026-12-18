@@ -27,6 +27,8 @@ Each block has a "type":
     {"type": "pairs",  "rows": [["Label", CELL], ...]}
         labels on the left, values on the right
     {"type": "table",  "columns": ["A", "B"], "rows": [[CELL, CELL], ...]}
+        optional "widths": [0.3, 0.7] - each column's share of the page
+        width, so tables one under another line up (else: from content)
     {"type": "label",  "text": "...", "tone": "good"}
         a heading inside a sub-section (e.g. one per package group): bold
         words on a pale band with a coloured edge; tone good (green), bad
@@ -556,9 +558,10 @@ class Document:
             )  # light line under the row
         self.y -= 6
 
-    def table(self, columns, rows, size=7):
+    def table(self, columns, rows, size=7, shares=None):
         """A table: blue header row with white text, pale blue stripes on every
-        other row. Column widths follow the content; long cells wrap."""
+        other row. Column widths follow the content (or shares: each column's
+        part of the page width); long cells wrap."""
         pad = 4  # space inside each cell, left and right
         count = len(columns)
         # Natural width of each column = its widest cell (capped, so one
@@ -581,7 +584,9 @@ class Document:
         # shrink in proportion, but never below a column's longest word (so
         # words do not break); the room comes from the columns that wrap.
         widths = [w * CONTENT_WIDTH / sum(natural) for w in natural]
-        if sum(natural) > CONTENT_WIDTH:
+        if shares and len(shares) == count and sum(shares) > 0:
+            widths = [s * CONTENT_WIDTH / sum(shares) for s in shares]
+        elif sum(natural) > CONTENT_WIDTH:
             fixed = set()
             for _ in range(count):
                 low = [c for c in range(count)
@@ -830,7 +835,8 @@ def draw_block(doc, block, kind):
         doc.pairs(block.get("rows", []))
     elif kind == "table":
         if block.get("rows"):
-            doc.table(block.get("columns", []), block["rows"])
+            doc.table(block.get("columns", []), block["rows"],
+                      shares=block.get("widths"))
     elif kind == "label":
         doc.label(block.get("text", ""), block.get("tone"))
     elif kind == "text":

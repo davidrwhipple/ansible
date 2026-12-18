@@ -75,11 +75,11 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {{ row('Result', acc.items) }}
 {{ section('Package Summary') }}
 {# one line per server and word; every package found is on the server's page #}
-{% set fmt = '%-28s %-16s %6s   %-22s %s' %}
-  {{ fmt | format('Server', 'Search', 'Found', 'Latest available', 'Status') }}
-  {{ fmt | format('-' * 28, '-' * 16, '-' * 6, '-' * 22, '-' * 16) }}
+{% set fmt = '%-20s %-24s %-14s %6s   %-22s %s' %}
+  {{ fmt | format('Server', 'Purpose', 'Search', 'Found', 'Latest available', 'Status') }}
+  {{ fmt | format('-' * 20, '-' * 24, '-' * 14, '-' * 6, '-' * 22, '-' * 16) }}
 {% for g in pkg_summary.groups %}
-  {{ fmt | format(short_name(g.server) | truncate(28, true, '', 0), g.match | truncate(16, true, '', 0), g.found, g.latest, g.status) }}
+  {{ fmt | format(short_name(g.server) | truncate(20, true, '', 0), g.purpose | truncate(24, true, '...', 0), g.match | truncate(14, true, '', 0), g.found, g.latest, g.status) }}
 {% endfor %}
 
 {{ note('Found = installed packages ' ~ ('whose name contains the word.' if pkg_match == 'contains' else 'with that exact name.')) }}
@@ -105,6 +105,7 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {{ heading }}{{ '%*s' | format(110 - (heading | length), worst(hv.pkg_rows | default([]))) }}
 {{ rule }}
 {{ numbered(n, 'Server Details') }}
+{{ row('Purpose', pkg_purposes[h] | default('') or '-') }}
 {{ row('Operating system', hv.pkg_os_name | default('-')) }}
 {{ row('Address', hv.ansible_host | default(h)) }}
 {{ row('Package tool', hv.pkg_tool | default('-') or '-') }}

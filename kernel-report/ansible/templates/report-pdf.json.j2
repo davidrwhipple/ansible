@@ -37,16 +37,16 @@
 {%- set acc = namespace(rows=[]) -%}
 {%- for r in rows -%}
 {%- if r.ok -%}
-{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, r.os, r.boot, r.dnf, r.upd,
+{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, r.purpose, r.os, r.boot, r.dnf, r.upd,
       {'text': r.lock, 'color': 'warn' if r.locked else ('grey' if r.lock == 'n/a' else 'ink'), 'bold': r.locked},
       r.kern,
       {'text': r.latest, 'color': 'warn' if r.latest_state == 'newer' else ('grey' if r.latest_state == 'unknown' else 'ink'), 'bold': r.latest_state == 'newer'}]] -%}
 {%- else -%}
-{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, {'text': 'FAILED' if r.reached else 'UNREACHABLE', 'color': 'bad', 'bold': true}, '-', '-', '-', '-', '-', '-']] -%}
+{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, r.purpose, {'text': 'FAILED' if r.reached else 'UNREACHABLE', 'color': 'bad', 'bold': true}, '-', '-', '-', '-', '-', '-']] -%}
 {%- endif -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Server Summary'},
-      {'type': 'table', 'columns': ['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available'],
+      {'type': 'table', 'columns': ['#', 'Host', 'Purpose', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available'],
        'rows': acc.rows},
       {'type': 'text', 'color': 'muted',
        'text': 'Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Latest kernel available = would an update (dnf update / apt upgrade) install a newer kernel: Up to date, or Update: the kernel it installs. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).'}] -%}
@@ -55,7 +55,7 @@
 {%- for r in rows -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ':  ' ~ r.host ~ '   -   ' ~ ('OK' if r.ok else ('FAILED' if r.reached else 'UNREACHABLE'))}] -%}
 {%- if r.ok -%}
-{%- set details = [['Operating system', r.os], ['Last reboot', r.boot_full]]
+{%- set details = [['Purpose', r.purpose], ['Operating system', r.os], ['Last reboot', r.boot_full]]
       + ([['Last OS update', r.dnf_full ~ '\n' ~ r.dnf_detail]] if r.has_dnf else [])
       + [['Last kernel update', r.upd_full]]
       + ([['Kernel locked', {'text': 'yes - ' ~ r.locked_why, 'color': 'warn', 'bold': true} if r.locked else 'no']] if r.has_lock else [])

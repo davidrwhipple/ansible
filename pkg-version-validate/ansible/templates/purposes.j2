@@ -1,0 +1,32 @@
+{#- Each server's purpose, for the reports, as JSON: {"server": "purpose"}.
+    The same file in all three tools (kernel-report, pkg-version-validate,
+    snap-patch-reboot-validate).
+
+    Read with:
+      lookup('ansible.builtin.template', '.../templates/purposes.j2',
+             template_vars={'purpose_servers': [the servers]}) | from_json
+
+    The purpose is the note after # on the server's own line in the
+    inventory file this run used (Ansible itself ignores it):
+        web01.example.com  ip=10.0.0.5   # Payroll web server
+    or, the Ansible way, a purpose= value on that line (it wins over a note):
+        web01.example.com  ip=10.0.0.5   purpose="Payroll web server"
+    A line that is only a comment (it starts with # or ;) is not read.
+    No purpose: "" (the reports show -). -#}
+{%- set out = {} -%}
+{%- set files = {} -%}
+{%- for h in purpose_servers | default([]) -%}
+{%- set hv = hostvars[h] | default({}) -%}
+{%- set f = hv.inventory_file | default('') -%}
+{%- if f and f not in files -%}
+{%- set _ = files.update({f: (lookup('ansible.builtin.file', f, errors='ignore') | default('', true)).splitlines()}) -%}
+{%- endif -%}
+{%- set note = namespace(v='') -%}
+{%- for l in files[f] | default([]) if not note.v -%}
+{%- if l is match('^\\s*' ~ (h | regex_escape) ~ '(\\s|$)') and l is search('\\s#') -%}
+{%- set note.v = l | regex_replace('^.*?\\s#+\\s*', '') | trim -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set _ = out.update({h: (hv.purpose | default('') | string | trim) or note.v}) -%}
+{%- endfor -%}
+{{ out | to_json }}

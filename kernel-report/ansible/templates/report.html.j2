@@ -66,18 +66,22 @@
 {{ fact('Servers', rows | length) }}
 {{ fact('Performed by', kr_user | e) }}
 {{ fact('Ansible host', kr_controller | e) }}
-{{ fact('Result', '<span style="display:inline-block;width:24px;text-align:right">' ~ (rows | selectattr('ok') | list | length) ~ '</span>&nbsp;&nbsp;' ~ label('OK', '#178038')
-                  ~ '<br><span style="display:inline-block;width:24px;text-align:right">' ~ failed ~ '</span>&nbsp;&nbsp;' ~ label('FAILED', '#cc2130' if failed else '#c3c9d1')
-                  ~ '<br><span style="display:inline-block;width:24px;text-align:right">' ~ unreachable ~ '</span>&nbsp;&nbsp;' ~ label('UNREACHABLE', '#cc2130' if unreachable else '#c3c9d1')) }}
+{#- counts and statuses in a small table, so they line up in every email program -#}
+{{ fact('Result', '<table role="presentation" cellpadding="0" cellspacing="0" border="0">'
+                  ~ '<tr><td style="text-align:right;padding:0 10px 3px 0;vertical-align:middle">' ~ (rows | selectattr('ok') | list | length) ~ '</td><td style="padding:0 0 3px;vertical-align:middle">' ~ label('OK', '#178038') ~ '</td></tr>'
+                  ~ '<tr><td style="text-align:right;padding:0 10px 3px 0;vertical-align:middle">' ~ failed ~ '</td><td style="padding:0 0 3px;vertical-align:middle">' ~ label('FAILED', '#cc2130' if failed else '#c3c9d1') ~ '</td></tr>'
+                  ~ '<tr><td style="text-align:right;padding:0 10px 3px 0;vertical-align:middle">' ~ unreachable ~ '</td><td style="padding:0 0 3px;vertical-align:middle">' ~ label('UNREACHABLE', '#cc2130' if unreachable else '#c3c9d1') ~ '</td></tr>'
+                  ~ '</table>') }}
 </table>
 
 <h2 style="{{ H2 }}">Server Summary</h2>
 <table style="{{ TABLE }}">
-{{ header_row(['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available']) }}
+{{ header_row(['#', 'Host', 'Purpose', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available']) }}
 {% for r in rows %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }};text-align:right">{{ r.num }}</td>
 <td style="{{ TD }}"><a href="#{{ r.host | e }}" style="color:#0f4c99">{{ r.host | e }}</a></td>
+<td style="{{ TD }}{{ (';' ~ MUTED) if r.purpose == '-' else '' }}">{{ r.purpose | e }}</td>
 {% if r.ok %}
 <td style="{{ TD }}">{{ r.os | e }}</td>
 <td style="{{ TD }}">{{ r.boot | e }}</td>
@@ -99,6 +103,7 @@
 {% if r.ok %}
 <h3 style="{{ H3 }}">1. Server Details</h3>
 <table style="{{ TABLE }}">
+{{ fact('Purpose', r.purpose | e) }}
 {{ fact('Operating system', r.os | e) }}
 {{ fact('Last reboot', r.boot_full | e) }}
 {% if r.has_dnf %}{{ fact('Last OS update', (r.dnf_full | e) ~ '<br><span style="' ~ MUTED ~ ';font-size:12px">' ~ (r.dnf_detail | e) ~ '</span>') }}{% endif %}

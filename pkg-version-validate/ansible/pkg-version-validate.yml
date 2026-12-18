@@ -149,6 +149,11 @@
         fail_msg: "No servers to check: list them in input/inventory.ini (see usage.txt)."
         quiet: true
 
+    # The note after # on each server's inventory line (or its purpose=).
+    - name: Read each server's purpose
+      ansible.builtin.set_fact:
+        pkg_purposes: "{{ lookup('ansible.builtin.template', 'templates/purposes.j2', template_vars={'purpose_servers': pkg_servers}) | from_json }}"
+
     # Every status, in the order they are counted and shown.
     - name: Count the results
       ansible.builtin.set_fact:

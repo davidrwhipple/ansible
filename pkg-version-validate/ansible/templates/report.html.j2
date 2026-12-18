@@ -102,16 +102,18 @@
 {{ fact('Servers', pkg_servers | length) }}
 {{ fact('Performed by', pkg_run.user | e) }}
 {{ fact('Ansible host', pkg_run.controller | e) }}
-{%- set acc = namespace(html='') %}{% for k in pkg_status_order %}{% set acc.html = acc.html ~ ('' if loop.first else '<br>') ~ '<span style="display:inline-block;width:24px;text-align:right">' ~ pkg_counts[k] ~ '</span>&nbsp;&nbsp;' ~ status(k, pkg_counts[k] | int == 0) %}{% endfor %}
-{{ fact('Result', acc.html) }}
+{#- counts and statuses in a small table, so they line up in every email program -#}
+{%- set acc = namespace(html='') %}{% for k in pkg_status_order %}{% set acc.html = acc.html ~ '<tr><td style="text-align:right;padding:0 10px 3px 0;vertical-align:middle">' ~ pkg_counts[k] ~ '</td><td style="padding:0 0 3px;vertical-align:middle">' ~ status(k, pkg_counts[k] | int == 0) ~ '</td></tr>' %}{% endfor %}
+{{ fact('Result', '<table role="presentation" cellpadding="0" cellspacing="0" border="0">' ~ acc.html ~ '</table>') }}
 </table>
 
 <h2 style="{{ H2 }}">Package Summary</h2>
 <table style="{{ TABLE }}">
-{{ header_row(['Server', 'Operating system', 'Search', 'Found', 'Latest available', 'Status']) }}
+{{ header_row(['Server', 'Purpose', 'Operating system', 'Search', 'Found', 'Latest available', 'Status']) }}
 {% for g in pkg_summary.groups %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }}">{% if pkg_report_details | bool %}<a href="#{{ g.server | e }}" style="color:#0f4c99">{{ short_name(g.server) | e }}</a>{% else %}{{ short_name(g.server) | e }}{% endif %}</td>
+<td style="{{ TD }}{{ (';' ~ MUTED) if g.purpose == '-' else '' }}">{{ g.purpose | e }}</td>
 <td style="{{ TD }}">{{ g.os | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ g.match | e }}</td>
 <td style="{{ TD }};text-align:right">{{ g.found }}</td>
@@ -145,6 +147,7 @@
 
 {{ numbered(n, 'Server Details') }}
 <table style="{{ TABLE }}">
+{{ fact('Purpose', (pkg_purposes[h] | default('') or '-') | e) }}
 {{ fact('Operating system', hv.pkg_os_name | default('-') | e) }}
 {{ fact('Address', hv.ansible_host | default(h) | e) }}
 {{ fact('Package tool', (hv.pkg_tool | default('-') or '-') | e) }}
@@ -152,17 +155,16 @@
 
 {{ numbered(n, 'Package Versions') }}
 <table style="{{ TABLE }}">
-{{ header_row(['Package', 'Installed', 'Latest available', 'Status']) }}
+{{ header_row(['Package', 'Installed / Latest available', 'Status']) }}
 {% for w in pkg_packages %}
 {% set tone = group_tone(h, w) %}
 {% set tc = {'good': ['#e9f6ee', '#178038', '#11602a'], 'bad': ['#fcebec', '#cc2130', '#a51b27'], 'warn': ['#fdf3e2', '#b26b00', '#8a5300']}[tone] %}
-{% if not loop.first %}<tr><td colspan="4" style="padding:6px 0;border:0"></td></tr>{% endif %}
-<tr><td colspan="4" style="padding:6px 8px;background:{{ tc[0] }};border-left:4px solid {{ tc[1] }};border-bottom:1px solid {{ tc[1] }};color:{{ tc[2] }};font-weight:700;font-size:13px">{{ group_label(h, w) | e }}</td></tr>
+{% if not loop.first %}<tr><td colspan="3" style="padding:6px 0;border:0"></td></tr>{% endif %}
+<tr><td colspan="3" style="padding:6px 8px;background:{{ tc[0] }};border-left:4px solid {{ tc[1] }};border-bottom:1px solid {{ tc[1] }};color:{{ tc[2] }};font-weight:700;font-size:13px">{{ group_label(h, w) | e }}</td></tr>
 {% for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }};{{ MONO }};font-weight:600">{{ r.package | e }}</td>
-<td style="{{ TD }}">{{ versions(r.installed, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed') }}</td>
-<td style="{{ TD }}">{{ '<span style="' ~ MUTED ~ '">N/A - Not installed</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')}}</td>
+<td style="{{ TD }}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Installed</td><td style="padding:1px 0;vertical-align:top">{{ versions(r.installed, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed') }}</td></tr><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Latest available</td><td style="padding:1px 0;vertical-align:top">{{ '<span style="' ~ MUTED ~ '">N/A - Not installed</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')}}</td></tr></table></td>
 <td style="{{ TD }}">{{ status(r.status) }}{% for e in r.errors %}<div style="color:#cc2130;font-size:12px;margin-top:4px">{{ e | e }}</div>{% endfor %}</td>
 </tr>
 {% endfor %}

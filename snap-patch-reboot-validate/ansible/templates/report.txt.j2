@@ -72,8 +72,8 @@ SNAP / PATCH / REBOOT / VALIDATE REPORT{{ '%74s' | format('*** DRY RUN: no snaps
                   patch_result_counts.STOPPED ~ ' STOPPED', patch_result_counts.FAILED ~ ' FAILED']) }}
 {{ section('Server Summary') }}
 {# (the operating system is under each server's Server Details: no room for it here within 110 columns) #}
-  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format('Server', 'Result', 'Snapshot', 'Updates', 'Reboot', 'Running kernel') }}
-  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format('-' * 28, '-' * 8, '-' * 8, '-' * 22, '-' * 6, '-' * 30) }}
+  {{ '%-20s %-24s %-8s %-8s %-22s %-6s %s' | format('Server', 'Purpose', 'Result', 'Snapshot', 'Updates', 'Reboot', 'Running kernel') }}
+  {{ '%-20s %-24s %-8s %-8s %-22s %-6s %s' | format('-' * 20, '-' * 24, '-' * 8, '-' * 8, '-' * 22, '-' * 6, '-' * 30) }}
 {% for h in patch_servers %}
 {%- set hv = hostvars[h] %}
 {%- set d = hv.patch_updates | default({}) %}
@@ -84,7 +84,7 @@ SNAP / PATCH / REBOOT / VALIDATE REPORT{{ '%74s' | format('*** DRY RUN: no snaps
                      | regex_replace('Remove (\\d+)', '\\1 rm') | regex_replace('Downgrade (\\d+)', '\\1 down'))
                      ~ ' *') if d.preview.summary | default([]) | length > 0 else 'None') if d.preview is defined
               else '-' %}
-  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format(short_name(h) | truncate(28, true, '', 0), hv.patch_result | default('NOT RUN'),
+  {{ '%-20s %-24s %-8s %-8s %-22s %-6s %s' | format(short_name(h) | truncate(20, true, '', 0), (patch_purposes[h] | default('') or '-') | truncate(24, true, '...', 0), hv.patch_result | default('NOT RUN'),
      st(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-', upd | truncate(22, true, '', 0),
      ('Yes' if hv.patch_reboot.done | default(false) else 'No'), hv.patch_after.kernel | default('-')) }}
 {% endfor %}
@@ -104,6 +104,7 @@ SNAP / PATCH / REBOOT / VALIDATE REPORT{{ '%74s' | format('*** DRY RUN: no snaps
 {{ heading }}{{ '%*s' | format(110 - (heading | length), hv.patch_result | default('NOT RUN')) }}
 {{ rule }}
 {{ numbered(n, 'Server Details') }}
+{{ row('Purpose', patch_purposes[h] | default('') or '-') }}
 {{ row('Operating system', hv.patch_os_name | default('-')) }}
 {{ row('IP address', hv.patch_server_ips | default([]) | join(', ') or '-') }}
 {% if hv.patch_vm.found | default(false) %}{{ row('VM', hv.patch_vm.name ~ ' (' ~ hv.patch_vm.moid ~ ')') }}

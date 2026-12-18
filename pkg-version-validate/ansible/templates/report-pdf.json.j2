@@ -68,12 +68,12 @@
      every package found is on its server's page ---- -#}
 {%- set acc = namespace(rows=[]) -%}
 {%- for g in pkg_summary.groups -%}
-{%- set acc.rows = acc.rows + [[short_name(g.server), g.os, g.match, g.found | string,
+{%- set acc.rows = acc.rows + [[short_name(g.server), g.purpose, g.os, g.match, g.found | string,
                                 {'text': g.latest, 'color': 'warn' if g.updates else ('muted' if g.latest in ['N/A - Not installed', '-'] else 'ink'), 'bold': g.updates > 0},
                                 {'text': g.status, 'color': color_of[g.status] | default('ink'), 'bold': true}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Package Summary'},
-                                   {'type': 'table', 'columns': ['Server', 'Operating system', 'Search', 'Found', 'Latest available', 'Status'],
+                                   {'type': 'table', 'columns': ['Server', 'Purpose', 'Operating system', 'Search', 'Found', 'Latest available', 'Status'],
                                     'rows': acc.rows},
                                    {'type': 'text', 'color': 'muted',
                                     'text': 'Note: Found = installed packages ' ~ ('whose name contains the word' if pkg_match == 'contains' else 'with that exact name')
@@ -97,7 +97,8 @@
 
 {%- set n.i = n.i + 1 -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'subbar', 'text': n.i ~ '. Server Details'},
-      {'type': 'pairs', 'rows': [['Operating system', hv.pkg_os_name | default('-')],
+      {'type': 'pairs', 'rows': [['Purpose', pkg_purposes[h] | default('') or '-'],
+                                 ['Operating system', hv.pkg_os_name | default('-')],
                                  ['Address', hv.ansible_host | default(h)],
                                  ['Package tool', hv.pkg_tool | default('-') or '-']]}] -%}
 
@@ -108,13 +109,15 @@
 {%- for w in pkg_packages -%}
 {%- set acc = namespace(rows=[]) -%}
 {%- for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) -%}
+{%- set iv = r.installed | map(attribute='version') | zip(r.installed | map(attribute='arch')) | map('join', '  ') | list or ['Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed'] -%}
+{%- set lv = ['N/A - Not installed'] if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | list or ['Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found']) -%}
 {%- set acc.rows = acc.rows + [[{'text': r.package, 'bold': true},
-      r.installed | map(attribute='version') | zip(r.installed | map(attribute='arch')) | map('join', '  ') | join('\n') or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed'),
-      'N/A - Not installed' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | join('\n') or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')),
+      {'text': (['Installed'] + [''] * (iv | length - 1) + ['Latest available'] + [''] * (lv | length - 1)) | join('\n'), 'color': 'muted'},
+      (iv + lv) | join('\n'),
       {'text': ([r.status | replace(' ', '\u00a0')] + r.errors) | join('\n'), 'color': color_of[r.status] | default('ink'), 'bold': true}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'label', 'text': group_label(h, w), 'tone': group_tone(h, w)},
-      {'type': 'table', 'columns': ['Package', 'Installed', 'Latest available', 'Status'], 'rows': acc.rows}] -%}
+      {'type': 'table', 'columns': ['Package', '', 'Installed / Latest available', 'Status'], 'widths': [0.34, 0.13, 0.35, 0.18], 'rows': acc.rows}] -%}
 {%- endfor -%}
 
 {%- if hv.pkg_server_errors | default([]) -%}

@@ -349,6 +349,11 @@
     patch_report_folder_now: "{{ patch_run.report_dir }}"
     patch_report_file_prefix: "{{ patch_run.report_dir }}/{{ patch_run.file_base }}"
   tasks:
+    # The note after # on each server's inventory line (or its purpose=).
+    - name: Read each server's purpose
+      ansible.builtin.set_fact:
+        patch_purposes: "{{ lookup('ansible.builtin.template', 'templates/purposes.j2', template_vars={'purpose_servers': patch_servers}) | from_json }}"
+
     - name: Count the results
       ansible.builtin.set_fact:
         patch_finished_at: "{{ now(fmt='%Y-%m-%d %H:%M:%S') }}"

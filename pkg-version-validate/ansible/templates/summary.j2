@@ -26,7 +26,7 @@
 {%- set upd = inst | selectattr('status', 'equalto', 'UPDATE AVAILABLE') | list -%}
 {%- set worst = namespace(s='-', r=99) -%}
 {%- for r in rows %}{% if rank[r.status] | default(9) < worst.r %}{% set worst.s = r.status %}{% set worst.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
-{%- set acc.groups = acc.groups + [{'server': h, 'os': hv.pkg_os_name | default('-'), 'match': w,
+{%- set acc.groups = acc.groups + [{'server': h, 'purpose': pkg_purposes[h] | default('') or '-', 'os': hv.pkg_os_name | default('-'), 'match': w,
       'found': inst | length,
       'up_to_date': inst | selectattr('status', 'equalto', 'UP TO DATE') | list | length,
       'updates': upd | length,

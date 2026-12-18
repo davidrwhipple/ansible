@@ -177,6 +177,9 @@ PREPARE: steps 1 to 3 (do once)
           :wq  and Enter (save and quit).
           A VM has another name in vCenter than the server? Add it:
               db01.example.com   vm_name=DB01-PROD
+          To show what a server is for (its Purpose, in the report),
+          type it after a # at the end of its line:
+              db02.example.com   # Payroll database
           Never list the machine you run the tool on: it is refused.
         - It logs in to each server with your key. Where that does not
           work yet it asks "Copy your key ...?": type  y . It then asks

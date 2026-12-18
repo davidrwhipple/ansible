@@ -8,7 +8,6 @@ PKG-VERSION-CHECK                                           how to use it
     READING THE REPORT
     WHEN SOMETHING GOES WRONG
     OPTIONS, SETTINGS AND FILES
-    GETTING THE TOOL (from git)
 
 
 WHAT THIS TOOL DOES
@@ -52,15 +51,40 @@ WORDS YOU WILL SEE
 SETUP (do once)
 ---------------
 
-  1. Go to the tool's folder (where git put it: see GETTING THE TOOL)
-     and check this machine has what the tool needs:
+  Lines that start with "$" are commands: type them without the "$".
 
-        $ cd ~/ansible/pkg-version-check
+  BEFORE YOU START  Get the tool (from git)
+
+      Ask whoever looks after the tool for the repository address
+      (it ends in .git), then:
+
+      $ cd ~
+      $ git clone <the repository address>
+      $ cd ansible/pkg-version-check
+      $ ls
+
+      You should see:  pkg-version-check.sh  usage.txt  input  settings  (and more)
+
+      (git clone asks for a login, or says "Permission denied"? Ask
+      whoever looks after the tool to give you access to the repository.)
+
+      This folder is "the tool's folder": every command in this guide
+      is typed there. It can be anywhere; to go back to it later:
+      $ cd ~/ansible/pkg-version-check
+
+      Your own list of servers is not in git, so a git pull never
+      changes it: input/inventory.ini is made (from
+      input/inventory.example.ini) the first time you run the tool.
+
+      Already have it? Get the newest version:
+      $ git pull
+
+  1. Check this machine has what the tool needs:
+
         $ ./pkg-version-check.sh --check
 
-     Every command in this guide is typed in this folder.
-
      Every line should say [ OK ]. A [MISS] line says how to fix it.
+     (Everything the tool needs is listed in docs/requirements.txt.)
 
   2. Your SSH key must let you log in to every server. Test one:
 
@@ -250,27 +274,39 @@ OPTIONS, SETTINGS AND FILES
     pkg_refresh_metadata   same as --no-refresh when false
     pkg_ssh_timeout_seconds
 
+  Files, in the tool's folder:
+
+      pkg-version-check.sh   the one script you run
+      README.md              what this is, in short
+      usage.txt              this guide
+
+  Two folders hold what you edit:
+
+      input/                 your servers:
+        inventory.ini        the list of servers      <- you edit this
+      settings/              how the tool behaves:
+        settings.yml         all settings             <- you may edit
+                             (keep the customer name and email
+                             addresses empty in git)
+
+  The other folders (no need to touch them):
+
+      ansible/               the playbook (pkg-version-check.yml),
+                             ansible.cfg, templates/ (the reports),
+                             group_vars/all.yml (a link to
+                             settings/settings.yml)
+      lib/                   helper programs: pkg-query.sh (runs on
+                             each server, read-only), make-pdf.py (the
+                             PDF), send-report.sh (the email)
+      docs/                  USAGE.md (this guide, formatted) and
+                             requirements.txt (what is needed)
+      tools/                 for whoever maintains the tool:
+                             usage-to-md.py (makes docs/USAGE.md
+                             from usage.txt)
+
   Reports: <where you are>/<YYYY-MM-DD>-pkg-version-check/
              pkg-version-check-<word(s)>-<YYYYMMDD-HHMMSS>.txt / .html / .pdf
              pkg-version-check-<word(s)>-<YYYYMMDD-HHMMSS>.eml   (when emailed)
              pkg-version-check-<YYYYMMDD-HHMMSS>.log
   Never inside the tool's folder: from there (the usual way) they go to
   ~/pkg-version-check-reports/.
-
-
-GETTING THE TOOL (from git)
----------------------------
-
-  Ask whoever looks after the tool for the repository address (it ends
-  in .git), then:
-
-        $ cd ~
-        $ git clone <the repository address>
-        $ cd ansible/pkg-version-check
-        $ ./pkg-version-check.sh --check
-
-  and follow SETUP above. The folder can be anywhere. Your own list of
-  servers (input/inventory.ini) and the reports are never in git, so a
-  git pull never changes them. To get the newest version:
-
-        $ git pull

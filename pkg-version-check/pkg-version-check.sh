@@ -182,6 +182,7 @@ check_setup() {
   local to
   local t
   ok()   { [[ "${check_only}" == true ]] && printf '  [ OK ]  %-18s %s\n' "$1" "$2"; return 0; }
+  note() { [[ "${check_only}" == true ]] && printf '  [NOTE]  %-18s %s\n' "$1" "$2"; return 0; }
   miss() { printf '  [MISS]  %-18s %s\n' "$1" "$2" >&2; missing=1; }
   [[ "${check_only}" == true ]] && echo "pkg-version-check - what this machine needs:"
   for t in ansible-playbook python3 ssh; do
@@ -195,10 +196,11 @@ check_setup() {
       esac
     fi
   done
+  # Not needed to start: an ssh-agent or ~/.ssh/config can provide the key.
   if [[ -e ~/.ssh/id_ed25519 || -e ~/.ssh/id_rsa || -e ~/.ssh/id_ecdsa ]]; then
     ok "SSH key" "in ~/.ssh/"
   else
-    miss "SSH key" "none in ~/.ssh/ - make one:  ssh-keygen -t ed25519  (then ssh-copy-id each server)"
+    note "SSH key" "none in ~/.ssh/ - to make one:  ssh-keygen -t ed25519  (then ssh-copy-id each server)"
   fi
   if inventory="$(realpath -e "${inventory}" 2>/dev/null)"; then
     t="$(grep -cvE '^[[:space:]]*(#|;|\[|$)' "${inventory}")"
@@ -221,6 +223,8 @@ check_setup() {
   if [[ "${check_only}" == true ]]; then
     (( missing )) && { echo "Something is missing: see the [MISS] lines."; exit 1; }
     echo "All there."
+    echo
+    echo "NEXT, to run it, type:   ${HERE}/pkg-version-check.sh java     (any word in the package names)"
     exit 0
   fi
   (( missing )) && die "something this tool needs is missing (the [MISS] lines above;" \

@@ -1,0 +1,54 @@
+# requirements.txt - what pkg-version-check needs.
+#
+# To check this machine:
+#     ./pkg-version-check.sh --check
+#
+# These are SYSTEM packages and tools, not pip packages. The only Python
+# involved is the one Ansible itself uses (installed with ansible-core on the
+# Ansible host, and the OS's built-in python on the servers).
+#
+# ============================================================================
+# ANSIBLE HOST - the Linux machine you run ./pkg-version-check.sh on
+#   RHEL 8, 9, 10 (and Rocky, AlmaLinux, Oracle Linux, CentOS Stream), or Ubuntu
+# ============================================================================
+#
+# Install the packages in one go:
+#   RHEL:    sudo dnf install -y ansible-core python3
+#   Ubuntu:  sudo apt-get install -y ansible-core python3
+#
+# Which ansible-core? It must suit the Python on the SERVERS:
+#   - RHEL 8 servers only have Python 3.6 built in. ansible-core 2.16 is the
+#     newest that still works with it. With 2.17 or newer, install a newer
+#     Python on each RHEL 8 server (dnf install python3.11) and set
+#     ansible_python_interpreter=/usr/bin/python3.11 for them in the inventory.
+#
+# package / tool      version          used for
+ansible-core          >= 2.12          # runs the playbook (tested with 2.16)
+python3               >= 3.6           # the Python that runs Ansible (comes with ansible-core). It also
+                                       #   writes the run settings (pkg-version-check.sh) and draws the
+                                       #   PDF report (lib/make-pdf.py, standard Python only - nothing
+                                       #   extra). If the PDF cannot be made, the text and HTML reports
+                                       #   are still written, with a warning.
+openssh-clients                        # ssh to the servers (Ubuntu: openssh-client; normally already installed)
+coreutils                              # base64, date, realpath (normally already installed)
+# Email: OPTIONAL, and not set up by this tool. If /usr/sbin/sendmail works on
+#   this machine, the report is emailed (--email ADDR, or pkg_email_to in
+#   settings/settings.yml); if not, the email is saved as a .eml file next to
+#   the report.
+
+# Files the Ansible host must have (usage.txt, "SETUP"):
+#   ~/.ssh/<key>                   SSH key accepted by every server  (ssh-keygen, ssh-copy-id)
+#   input/inventory.ini            your servers
+
+# ============================================================================
+# SERVERS BEING CHECKED (targets)
+# ============================================================================
+#   OS                  RHEL 8/9/10 (and rebuilds) - read with dnf and rpm
+#                       Ubuntu                      - read with apt and dpkg
+#   python3             built in; used by Ansible modules (see "Which ansible-core?" above)
+#   sudo                only to refresh the package lists first (dnf makecache /
+#                       apt-get update); the password is asked at the start of each
+#                       run (Enter if NOPASSWD). Not needed with --no-refresh.
+#   commands            lib/pkg-query.sh is plain POSIX sh: dnf or apt-get/apt-cache,
+#                       (dnf repoquery is part of dnf), rpm or dpkg-query, grep,
+#                       sed, awk, sort (all built in)

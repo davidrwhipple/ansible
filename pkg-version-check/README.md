@@ -28,7 +28,7 @@ $ ./pkg-version-check.sh java        # 3. run it (reports: ~/pkg-version-check-r
 - Only some servers: `-l web01,web02`; another list of servers: `-i FILE`
 
 It ends by saying where the report is and what to type to read it.
-The full guide: **usage.txt**.
+The full guide: **usage.txt** (or **docs/USAGE.md**, the same guide, formatted).
 
 ## What the report says
 
@@ -83,7 +83,12 @@ The status of a line:
 - `ansible/`: the playbook (`pkg-version-check.yml`) and the report templates
 - `lib/pkg-query.sh`: what runs on each server (read-only)
 - `lib/make-pdf.py`, `lib/send-report.sh`: draw the PDF, build and send the
-  email (the same programs as snap-patch-reboot-check)
+  email (the same programs as kernel-report and snap-patch-reboot-check)
+- `docs/`: `USAGE.md` (the guide, formatted) and `requirements.txt`
+- `tools/usage-to-md.py`: makes docs/USAGE.md from usage.txt (edit usage.txt)
+
+What you edit is in two places: `input/` (your servers) and
+`settings/settings.yml`. You do not need to touch the rest.
 
 Reports are never written inside this folder (it is in git): run from here,
 they go to `~/pkg-version-check-reports/`; from another folder, there.
@@ -106,5 +111,7 @@ addresses in `settings/settings.yml` empty in git.
 On this machine (the "Ansible host"): `ansible-playbook` (ansible-core 2.12
 or newer), `python3`, an SSH key, and, to email, a working
 `/usr/sbin/sendmail`. `./pkg-version-check.sh --check` checks them all.
+The full list, with which ansible-core to use for RHEL 8 servers:
+**docs/requirements.txt**.
 On the servers: SSH with your key, Python (as for any Ansible), and sudo,
 only to refresh the package lists first (`--no-refresh` needs no sudo).

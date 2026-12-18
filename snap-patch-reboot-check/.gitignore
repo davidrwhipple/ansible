@@ -3,3 +3,5 @@ input/inventory.ini
 input/request.json
 # Made while a run is going.
 .run.lock
+# Made by Python when it runs lib/make-pdf.py.
+__pycache__/

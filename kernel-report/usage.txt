@@ -8,7 +8,6 @@ KERNEL-REPORT                                               how to use it
     READING THE REPORT
     WHEN SOMETHING GOES WRONG
     OPTIONS, SETTINGS AND FILES
-    SETTING IT UP AT ANOTHER CLIENT
 
 
 WHAT THIS TOOL DOES
@@ -49,13 +48,40 @@ WORDS YOU WILL SEE
 SETUP (do once)
 ---------------
 
+  Lines that start with "$" are commands: type them without the "$".
+
+  BEFORE YOU START  Get the tool (from git)
+
+      Ask whoever looks after the tool for the repository address
+      (it ends in .git), then:
+
+      $ cd ~
+      $ git clone <the repository address>
+      $ cd ansible/kernel-report
+      $ ls
+
+      You should see:  kernel-report.sh  usage.txt  input  settings  (and more)
+
+      (git clone asks for a login, or says "Permission denied"? Ask
+      whoever looks after the tool to give you access to the repository.)
+
+      This folder is "the tool's folder": every command in this guide
+      is typed there. It can be anywhere; to go back to it later:
+      $ cd ~/ansible/kernel-report
+
+      Your own list of servers is not in git, so a git pull never
+      changes it: input/inventory.ini is made (from
+      input/inventory.example.ini) the first time you run the tool.
+
+      Already have it? Get the newest version:
+      $ git pull
+
   1. Check this machine has what the tool needs:
 
-        $ cd ~/kernel-report
         $ ./kernel-report.sh --check
 
      Every line should say [ OK ]. A [MISS] line says how to fix it.
-     (The first time, this also makes your server list, input/inventory.ini.)
+     (Everything the tool needs is listed in docs/requirements.txt.)
 
   2. Your SSH key must let you log in to every server. Test one:
 
@@ -66,10 +92,12 @@ SETUP (do once)
 
         $ ssh-copy-id rhel01.example.com
 
-  3. List your servers, one per line, in  input/inventory.ini . RHEL
-     servers go under [rhel_hosts], Ubuntu servers under [ubuntu_hosts]:
+  3. List your servers, one per line, in  input/inventory.ini  (it is
+     yours: git ignores it; step 1 made it from inventory.example.ini).
+     RHEL servers go under [rhel_hosts], Ubuntu servers under
+     [ubuntu_hosts]:
 
-        $ vi ~/kernel-report/input/inventory.ini
+        $ vi input/inventory.ini
 
      In vi: press  i  to type; when done press  Esc  then type  :wq  and
      Enter. It should then look like this:
@@ -96,33 +124,29 @@ SETUP (do once)
 RUNNING IT
 ----------
 
-  Go to your reports folder first (reports are saved where you are):
+  In the tool's folder, type (the reports go to ~/kernel-report-reports/):
 
-        $ cd ~/patch-reports
-
-  Then type:
-
-        $ ~/kernel-report/kernel-report.sh
+        $ ./kernel-report.sh
 
   You see what it is about to do, then it runs. Nothing is asked.
 
   Only the RHEL servers, or only the Ubuntu servers:
 
-        $ ~/kernel-report/kernel-report.sh --rhel
-        $ ~/kernel-report/kernel-report.sh --ubuntu
+        $ ./kernel-report.sh --rhel
+        $ ./kernel-report.sh --ubuntu
 
   Only some servers:
 
-        $ ~/kernel-report/kernel-report.sh -l rhel01,rhel02
+        $ ./kernel-report.sh -l rhel01,rhel02
 
   Email the report as well:
 
-        $ ~/kernel-report/kernel-report.sh --email you@example.com
+        $ ./kernel-report.sh --email you@example.com
 
   At the end it prints where the report is, and the line to type to read
   it, e.g.:
 
-        NEXT, to read the report, type:   less -S ~/patch-reports/2026-12-18-kernel-report/kernel-report-all-20261218-095522.txt
+        NEXT, to read the report, type:   less -S ~/kernel-report-reports/2026-12-18-kernel-report/kernel-report-all-20261218-095522.txt
 
   (In less: space = next page, q = quit. The table is wide: press the
   right arrow key to see more of it.) The .html and .pdf files are in the
@@ -213,7 +237,8 @@ OPTIONS, SETTINGS AND FILES
     --ubuntu       only the servers under [ubuntu_hosts]
     -i FILE        the list of servers (default: input/inventory.ini)
     -l NAMES       only these servers, e.g. -l rhel01,ubuntu01
-    -o DIR         put the report folder here (default: where you are)
+    -o DIR         put the report folder here (default: where you are;
+                   from the tool's folder: ~/kernel-report-reports/)
     --email ADDR   email the report to ADDR
     --no-email     do not email it (even if report_email_to is set)
     --check        only check this machine has what the tool needs
@@ -232,37 +257,41 @@ OPTIONS, SETTINGS AND FILES
     report_email_cc        and a copy to these
     report_email_from, report_email_from_name, report_sendmail_program
 
-  Files:
-    kernel-report.sh        the one script you run
-    input/inventory.ini     your servers (yours: git ignores it; made from
-                            input/inventory.example.ini the first time)
-    settings/settings.yml   the settings
-    ansible/                the playbooks (one for all systems, one each
-                            for RHEL and Ubuntu), ansible.cfg, the report
-                            step they share (tasks/report.yml) and the
-                            report templates (templates/)
-    lib/                    make-pdf.py draws the PDF, send-report.sh builds
-                            and sends the email (the same programs as
-                            pkg-version-check)
+  Files, in the tool's folder:
+
+      kernel-report.sh       the one script you run
+      README.md              what this is, in short
+      usage.txt              this guide
+
+  Two folders hold what you edit:
+
+      input/                 your servers:
+        inventory.ini        the list of servers      <- you edit this
+      settings/              how the tool behaves:
+        settings.yml         all settings             <- you may edit
+                             (keep the customer name and email
+                             addresses empty in git)
+
+  The other folders (no need to touch them):
+
+      ansible/               the playbooks (kernel_report.yml for every
+                             system, kernel_report_rhel.yml,
+                             kernel_report_ubuntu.yml), the report step
+                             they share (tasks/report.yml), templates/
+                             (the reports), ansible.cfg,
+                             group_vars/all.yml (a link to
+                             settings/settings.yml)
+      lib/                   helper programs: make-pdf.py (the PDF),
+                             send-report.sh (the email)
+      docs/                  USAGE.md (this guide, formatted) and
+                             requirements.txt (what is needed)
+      tools/                 for whoever maintains the tool:
+                             usage-to-md.py (makes docs/USAGE.md
+                             from usage.txt)
 
   Reports: <where you are>/<YYYY-MM-DD>-kernel-report/
              kernel-report-<all|rhel|ubuntu>-<YYYYMMDD-HHMMSS>.txt / .html / .pdf
              kernel-report-<all|rhel|ubuntu>-<YYYYMMDD-HHMMSS>.eml   (when emailed)
              kernel-report-<YYYYMMDD-HHMMSS>.log
-  Never inside the tool's folder: from there they go to ~/kernel-report-reports/.
-
-
-SETTING IT UP AT ANOTHER CLIENT
--------------------------------
-
-  On the other client's Ansible host:
-
-        $ git clone <the repository address>
-        $ cd ansible/kernel-report
-        $ ./kernel-report.sh --check
-
-  and follow SETUP above. Nothing about a client is in git: the server
-  list (input/inventory.ini) is made from the example on the first run,
-  and reports are never saved inside the tool's folder. Keep
-  report_customer_name and report_email_to in settings/settings.yml empty
-  in git.
+  Never inside the tool's folder: from there (the usual way) they go to
+  ~/kernel-report-reports/.

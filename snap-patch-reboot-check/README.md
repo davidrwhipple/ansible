@@ -47,6 +47,24 @@ $ ./7-run.sh         # the real run
 The full guide, step by step: **usage.txt** (or **docs/USAGE.md**, the same guide,
 formatted). You do not need to know Ansible: the scripts run it for you.
 
+## What the report says
+
+Each server gets one result:
+
+| Result | Means |
+|---|---|
+| SUCCESS | everything worked |
+| WARNING | it worked, but look at the line marked WARNING (e.g. a nearly full disk, a service that stopped) |
+| STOPPED | you stopped it at a question, or it never started |
+| FAILED | a run step failed; the report says which one and why |
+
+Then one page per server: what each run step (a to g) did, the snapshot
+(and how to roll back to it), free disk space, the updates installed, and
+after the reboot: kernel, uptime and only the NEW failed services.
+Each run makes `<YYYY-MM-DD>-snap-patch-reboot-check/` in
+`~/snap-patch-reboot-check-reports/`, holding the report (.txt, .html, .pdf,
+and .eml when emailed) and the run log. See usage.txt, "READING THE REPORT".
+
 ## What is where
 
 On top: the 7 step scripts, `README.md` and `usage.txt` (the guide).
@@ -85,11 +103,11 @@ github.com/vmware/govmomi/releases to this machine, then:
 $ ./1-requirements.sh --govc govc_Linux_x86_64.tar.gz
 ```
 
-## Setting it up at another site (customer)
+## Getting it (from git)
 
 ```text
 $ git clone <the repository address>
-$ cd ansible/snap-patch-reboot-check
+$ cd ansible/snap-patch-reboot-check && ./1-requirements.sh
 ```
 
 Then follow usage.txt, "SETUP". The tool runs from wherever it is cloned.
@@ -100,6 +118,18 @@ Nothing about a site is in git:
 - The vCenter login lives in `~/.config/vcenter/` (made by
   `2-setup-vcenter.sh`), the reports in `~/snap-patch-reboot-check-reports/`.
 - Keep `patch_customer_name` in `settings/settings.yml` empty in git.
+
+To get the newest version: `git pull` (it never changes your own files).
+
+## Needs
+
+On this machine (the "Ansible host"): `ansible-playbook` (ansible-core 2.12
+or newer), `jq`, `govc`, `python3`, an SSH key, and, to email, a working
+`/usr/sbin/sendmail`. `./1-requirements.sh` checks them all (and
+`--install` installs what is missing).
+On the servers: SSH with your key, Python (as for any Ansible), and sudo.
+The full list, with which ansible-core to use for RHEL 8 servers and the
+vCenter rights: **docs/requirements.txt**.
 
 ## vCenter rights
 

@@ -13,10 +13,10 @@ and Ubuntu.
 ## Start here
 
 ```text
-$ cd ~/kernel-report && ./kernel-report.sh --check    # 1. what this machine needs
-$ vi input/inventory.ini                              # 2. your servers, one per line
-$ cd ~/patch-reports                                  # 3. reports are saved where you are
-$ ~/kernel-report/kernel-report.sh                    # 4. run it
+$ cd ~/ansible/kernel-report     # the tool's folder (wherever you cloned it)
+$ ./kernel-report.sh --check     # 1. what this machine needs
+$ vi input/inventory.ini         # 2. your servers, one per line
+$ ./kernel-report.sh             # 3. run it (reports: ~/kernel-report-reports/)
 ```
 
 - Only RHEL or only Ubuntu servers: `--rhel` / `--ubuntu`
@@ -25,7 +25,7 @@ $ ~/kernel-report/kernel-report.sh                    # 4. run it
   `settings/settings.yml` to always send it)
 
 It ends by saying where the report is and what to type to read it.
-The full guide: **usage.txt**.
+The full guide: **usage.txt** (or **docs/USAGE.md**, the same guide, formatted).
 
 ## What the report says
 
@@ -54,26 +54,37 @@ The full guide: **usage.txt**.
   `kernel_report_rhel.yml`, `kernel_report_ubuntu.yml`; the report step they
   share (`tasks/report.yml`), the report templates and `ansible.cfg`
 - `lib/make-pdf.py`, `lib/send-report.sh`: draw the PDF, build and send the
-  email (the same programs as pkg-version-check)
+  email (the same programs as pkg-version-check and snap-patch-reboot-check)
 
-Reports are never written inside this folder (it is shared in git): run it
-from another folder, or they go to `~/kernel-report-reports/`. Each run makes
+- `docs/`: `USAGE.md` (the guide, formatted) and `requirements.txt`
+- `tools/usage-to-md.py`: makes docs/USAGE.md from usage.txt (edit usage.txt)
+
+What you edit is in two places: `input/` (your servers) and
+`settings/settings.yml`. You do not need to touch the rest.
+
+Reports are never written inside this folder (it is in git): run from here,
+they go to `~/kernel-report-reports/`; from another folder, there. Each run makes
 `<YYYY-MM-DD>-kernel-report/` holding the report (.txt, .html, .pdf, and
 .eml when emailed) and the Ansible log.
 
-## Setting it up at another client
+## Getting it (from git)
 
 ```text
 $ git clone <the repository address>
 $ cd ansible/kernel-report && ./kernel-report.sh --check
 ```
 
-then follow usage.txt, "SETUP". Nothing about a client is in git (keep
-`report_customer_name` and `report_email_to` empty in git).
+then follow usage.txt, "SETUP". It runs from wherever it is cloned. Nothing
+about a site is in git: `input/inventory.ini` is yours (git ignores it; the
+first run makes it from `input/inventory.example.ini`), and the reports go
+to `~/kernel-report-reports/`. Keep `report_customer_name` and the email
+addresses in `settings/settings.yml` empty in git.
 
 ## Needs
 
-On this machine (the "Ansible host"): `ansible-playbook` (ansible-core 2.13
+On this machine (the "Ansible host"): `ansible-playbook` (ansible-core 2.12
 or newer), `python3`, an SSH key, and, to email, a working
 `/usr/sbin/sendmail`. `./kernel-report.sh --check` checks them.
+The full list, with which ansible-core to use for RHEL 8 servers:
+**docs/requirements.txt**.
 On the servers: SSH with your key, and Python (as for any Ansible). No sudo.

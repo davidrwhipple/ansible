@@ -42,7 +42,9 @@ def is_prose(lines):
 def main():
     with open(os.path.join(HERE, "usage.txt")) as handle:
         lines = handle.read().split("\n")
-    out = ["# Snap-patch-reboot-check: how to use it", "",
+    # The title: the tool's name, the first word of usage.txt's first line.
+    name = lines[0].split()[0].lower()
+    out = ["# " + name[:1].upper() + name[1:] + ": how to use it", "",
            "<!-- Made from usage.txt by tools/usage-to-md.py: edit usage.txt"
            " instead. -->", ""]
     i = 2  # skip the title and its ===== line

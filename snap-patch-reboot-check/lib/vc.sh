@@ -32,23 +32,23 @@
 # Environment (set by the playbook):
 #   GOVC_DATACENTER                 datacenter path, e.g. "/DC1"; empty =
 #                                   auto-detect (only with one datacenter)
-#   PATCH_GOVC_PROGRAM              govc program
+#   SNAP_GOVC_PROGRAM              govc program
 #                                   (default ~/bin/govc)
-#   PATCH_VCENTER_LOGIN_FILE        credentials file, mode 600
+#   SNAP_VCENTER_LOGIN_FILE        credentials file, mode 600
 #                                   (default ~/.config/vcenter/govc.env)
-#   PATCH_VCENTER_CERTIFICATE_FILE  vCenter CA certificate
+#   SNAP_VCENTER_CERTIFICATE_FILE  vCenter CA certificate
 #                                   (default ~/.config/vcenter/vcsa-ca.pem)
 
 set -uo pipefail
 export LC_ALL=C
 
-readonly GOVC="${PATCH_GOVC_PROGRAM:-${HOME}/bin/govc}"
+readonly GOVC="${SNAP_GOVC_PROGRAM:-${HOME}/bin/govc}"
 readonly CONFIG_FOLDER="${HOME}/.config/vcenter"
-# procedure_datacenter_lines: the datacenter message, shared with step 2
+# procedure_datacenter_lines: the datacenter message, shared with step 4a
 # shellcheck source=lib/procedure.sh
 . "$(dirname "${BASH_SOURCE[0]}")/procedure.sh"
-readonly LOGIN_FILE="${PATCH_VCENTER_LOGIN_FILE:-${CONFIG_FOLDER}/govc.env}"
-readonly CA_FILE="${PATCH_VCENTER_CERTIFICATE_FILE:-\
+readonly LOGIN_FILE="${SNAP_VCENTER_LOGIN_FILE:-${CONFIG_FOLDER}/govc.env}"
+readonly CA_FILE="${SNAP_VCENTER_CERTIFICATE_FILE:-\
 ${CONFIG_FOLDER}/vcsa-ca.pem}"
 # snap-patch-reboot-check-YYYYMMDD-HHMMSS-xxxx (xxxx random hex). Older runs
 # named them prepatch-...; those are only read, never created.
@@ -122,7 +122,7 @@ connect() {
   command -v jq >/dev/null || die "jq is not installed"
   [[ -x "${GOVC}" ]] || die "govc not found at ${GOVC}"
   [[ -r "${LOGIN_FILE}" ]] \
-    || die "missing credentials file ${LOGIN_FILE} - run 2-setup-vcenter.sh"
+    || die "missing credentials file ${LOGIN_FILE} - run 4a-setup-vcenter.sh"
   mode="$(stat -c %a "${LOGIN_FILE}")"
   [[ "${mode}" == 600 || "${mode}" == 400 ]] \
     || die "${LOGIN_FILE} must be mode 600 (is ${mode})"
@@ -141,7 +141,7 @@ connect() {
     if (( ${#datacenters[@]} > 0 )) \
        && ! printf '%s\n' "${datacenters[@]#/}" | grep -qxF "${GOVC_DATACENTER#/}"; then
       {
-        echo "vc.sh: The settings say  patch_vcenter_datacenter: \"${GOVC_DATACENTER#/}\""
+        echo "vc.sh: The settings say  snap_vcenter_datacenter: \"${GOVC_DATACENTER#/}\""
         echo "but vCenter has no datacenter by that name."
         procedure_datacenter_lines "${datacenters[@]#/}"
       } >&2

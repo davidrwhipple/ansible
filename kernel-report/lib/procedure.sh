@@ -1,36 +1,20 @@
 #!/bin/bash
 #
-# procedure.sh - shared by the 4 numbered scripts (sourced, not run).
-# (The same as pkg-version-check's lib/procedure.sh, and built like
-# snap-patch-reboot-check's: only the tool's name and the steps differ.)
+# procedure.sh - shared by the numbered step scripts (sourced, not run).
+# The SAME file in kernel-report, pkg-version-check and
+# snap-patch-reboot-check: what differs per tool (its name, its steps, its
+# settings) is in lib/tool.sh, read first.
 #
-# The procedure, in order:
-#   1-requirements.sh    check / install what this machine needs
-#   2-test-ssh.sh        test SSH: your key works on every server
-#   3-test-email.sh      email: send a test email (or: there is none)
-#   4-run.sh             the run: the report (changes nothing on the servers)
-# Steps 1-3 are set up once (run one again when something changes);
-# 4 is run every time.
+# Every tool has the same procedure:
+#   1-requirements.sh    check / install what this machine needs   } prepare:
+#   2-test-ssh.sh        test SSH: your key works on every server  } the same
+#   3-test-email.sh      test email                                 } in all 3
+#   4a-..., 4b-...       the tool's own steps (e.g. 4a-report-kernels.sh)
 
-readonly PROCEDURE_TOOL="kernel-report"
-# What to type for a run (step 4), e.g. in NEXT lines.
-readonly PROCEDURE_RUN_EXAMPLE=""
-# The settings (settings/settings.yml) for email.
-readonly PROCEDURE_SENDMAIL_SETTING="kernel_sendmail_program"
-readonly PROCEDURE_EMAIL_SETTING="kernel_email_to"
+# The tool's own part: PROCEDURE_TOOL, PROCEDURE_STEPS and the rest.
+# shellcheck source=lib/tool.sh
+. "$(dirname "${BASH_SOURCE[0]}")/tool.sh"
 
-# Script name and what it does, in order.
-readonly PROCEDURE_STEPS=(
-  "1-requirements.sh|check / install what this machine needs"
-  "2-test-ssh.sh|test SSH: your key works on every server"
-  "3-test-email.sh|email: send a test email"
-  "4-run.sh|the run: the kernel report (changes nothing)"
-)
-readonly PROCEDURE_ONCE=3   # steps 1 to this one: once; the rest: every time
-# The steps that take -i FILE (the list of servers), and the runs, which
-# also take -l, -r and -o: procedure_next keeps those options for them.
-readonly PROCEDURE_SERVER_STEPS="2 3 4"
-readonly PROCEDURE_RUN_STEPS="4"
 # The ansible folder: its group_vars/all.yml is settings/settings.yml.
 PROCEDURE_ANSIBLE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../ansible" && pwd)"
 readonly PROCEDURE_ANSIBLE
@@ -45,32 +29,59 @@ procedure_input_file() {
     cp "${example}" "${file}" && echo "Made input/$1 (from input/${example##*/})."
   fi
 }
-procedure_input_file inventory.ini
+for procedure_file in "${PROCEDURE_INPUT_FILES[@]}"; do
+  procedure_input_file "${procedure_file}"
+done
+unset procedure_file
+
+#######################################
+# A step's script and what it does, from its label (1, 2, 3, 4a, 4b ...).
+# Arguments:
+#   The label.
+# Outputs:
+#   "script|text" to STDOUT; nothing for an unknown label.
+#######################################
+procedure_step() {
+  local entry
+  for entry in "${PROCEDURE_STEPS[@]}"; do
+    [[ "${entry%%|*}" == "$1" ]] && { printf '%s\n' "${entry#*|}"; return 0; }
+  done
+  return 1
+}
+
+# How many steps: the number of the last one (4 for 4a ... 4d).
+procedure_count() {
+  local last="${PROCEDURE_STEPS[-1]%%|*}"
+  printf '%s' "${last%%[a-z]*}"
+}
 
 #######################################
 # Prints the procedure with this step marked.
 # Arguments:
-#   The step number, and a title for it.
+#   The step's label (1, 2, 3, 4a ...), and a title for it.
 #######################################
 procedure_banner() {
   local step="$1"
   local title="$2"
-  local i
+  local entry
+  local label
   local script
   local text
   echo
   echo "${PROCEDURE_RULE}"
-  echo " PROCEDURE STEP ${step} OF ${#PROCEDURE_STEPS[@]}: ${title}"
+  echo " PROCEDURE STEP ${step} OF $(procedure_count): ${title}"
   echo
-  for (( i = 0; i < ${#PROCEDURE_STEPS[@]}; i++ )); do
-    script="${PROCEDURE_STEPS[i]%%|*}"
-    text="${PROCEDURE_STEPS[i]#*|}"
-    if (( i + 1 == step )); then
-      printf '   > %-20s %s   <- here\n' "${script}" "${text}"
+  for entry in "${PROCEDURE_STEPS[@]}"; do
+    label="${entry%%|*}"
+    script="${entry#*|}"; script="${script%%|*}"
+    text="${entry##*|}"
+    if [[ "${label}" == "${step}" ]]; then
+      printf '   > %-26s %s   <- here\n' "${script}" "${text}"
     else
-      printf '     %-20s %s\n' "${script}" "${text}"
+      printf '     %-26s %s\n' "${script}" "${text}"
     fi
-    (( i + 1 == PROCEDURE_ONCE )) && echo "     ------------------------------------------- (above: once; below: every time)"
+    [[ "${label}" == "${PROCEDURE_ONCE}" ]] \
+      && echo "     ------------------------------------------- (above: once; below: every time)"
   done
   echo "${PROCEDURE_RULE}"
 }
@@ -78,77 +89,33 @@ procedure_banner() {
 #######################################
 # Prints the NEXT line: exactly what to type, and why.
 # Arguments:
-#   The step to run next, then optional: what to type after the script's
-#   name (e.g. --install), and a note.
+#   The step to run next (its label: 1, 2, 3, 4a ...), then optional: what
+#   to type after the script's name (e.g. --install), and a note.
 #######################################
 procedure_next() {
   local step="$1"
   local options="${2:-}"
   local note="${3:-}"
-  local script="${PROCEDURE_STEPS[step - 1]%%|*}"
+  local script
+  script="$(procedure_step "${step}")"; script="${script%%|*}"
   local keep=""
   # The options that chose the servers in this step (-i FILE, and for the
-  # runs -l / -r / -o) are kept: the next step must use the same servers.
+  # tool's own runs -l / -r / -o) are kept: the next step must use the same
+  # servers.
   [[ " ${PROCEDURE_SERVER_STEPS} " == *" ${step} "* ]] && keep="${PROCEDURE_KEEP_I:-}"
   [[ " ${PROCEDURE_RUN_STEPS} " == *" ${step} "* ]] \
     && keep="${keep:+${keep} }${PROCEDURE_KEEP_RUN:-}"
+  [[ "${step}" == "${PROCEDURE_RUN_EXAMPLE_STEP:-}" && -z "${options}${keep}" ]] \
+    && options="${PROCEDURE_RUN_EXAMPLE:-}"
   options="${keep}${keep:+${options:+ }}${options}"
   # Typed in another folder: the script's full path ("./" would not find it).
   local where="./"
   [[ "$(pwd -P)" == "$(cd "${PROCEDURE_ANSIBLE}/.." && pwd -P)" ]] \
     || where="$(cd "${PROCEDURE_ANSIBLE}/.." && pwd)/"
-  (( step == ${#PROCEDURE_STEPS[@]} )) && [[ -z "${options}" ]] \
-    && options="${PROCEDURE_RUN_EXAMPLE}"
   echo
-  echo "NEXT (step ${step} of ${#PROCEDURE_STEPS[@]}), type:   ${where}${script}${options:+ ${options}}"
+  echo "NEXT (step ${step} of $(procedure_count)), type:   ${where}${script}${options:+ ${options}}"
   [[ -n "${note}" ]] && echo "    (${note})"
   return 0
-}
-
-#######################################
-# The servers in an inventory (every group), one per line:
-#   name <TAB> address <TAB> SSH user
-# Arguments:
-#   The inventory file.
-# Outputs:
-#   The lines to STDOUT; nothing if there are no servers.
-#######################################
-procedure_servers() {
-  LC_ALL=C.UTF-8 ansible-inventory -i "$1" --playbook-dir "${PROCEDURE_ANSIBLE}" --list 2>/dev/null \
-    | python3 -c '
-import json, sys
-try:
-    data = json.load(sys.stdin)
-except ValueError:
-    sys.exit(0)
-hostvars = data.get("_meta", {}).get("hostvars", {})
-seen = []
-for group, value in data.items():
-    if group != "_meta" and isinstance(value, dict):
-        for host in value.get("hosts", []):
-            if host not in seen and host != "localhost":
-                seen.append(host)
-for host in seen:
-    v = hostvars.get(host, {})
-    # ip= (or ansible_host= written on the line itself; the one from
-    # settings.yml is only a "{{ ... }}" formula here)
-    address = v.get("ip") or ""
-    if not address:
-        a = str(v.get("ansible_host", ""))
-        address = a if a and "{{" not in a else host
-    print("\t".join([host, address, str(v.get("ansible_user") or sys.argv[1])]))
-' "${USER:-$(id -un)}"
-}
-
-#######################################
-# One setting's value as written in settings/settings.yml (simple values
-# only: a word or a "quoted string").
-# Arguments:
-#   The setting's name.
-#######################################
-procedure_setting() {
-  sed -n "s/^$1:[[:space:]]*\"\{0,1\}\([^\"#]*\)\"\{0,1\}[[:space:]]*\(#.*\)\{0,1\}$/\1/p" \
-    "${PROCEDURE_ANSIBLE%/ansible}/settings/settings.yml" | head -1 | sed 's/[[:space:]]*$//'
 }
 
 #######################################
@@ -168,3 +135,68 @@ procedure_yesno() {
     esac
   done
 }
+
+#######################################
+# The address the report goes to: --email ADDR, else the one step 3 tested
+# (input/email.txt); none with --no-email, or when the send_email setting
+# is false (then only --email sends).
+# Arguments:
+#   --email's value (may be ""), and true for --no-email.
+# Outputs:
+#   The address (or nothing) to STDOUT.
+#######################################
+procedure_email_to() {
+  local saved="${PROCEDURE_ANSIBLE%/ansible}/input/email.txt"
+  [[ "${2:-false}" == true ]] && return 0
+  [[ -n "$1" ]] && { printf '%s' "$1"; return 0; }
+  [[ "$(procedure_setting "${PROCEDURE_SEND_EMAIL_SETTING}" true)" == false ]] && return 0
+  [[ -s "${saved}" ]] && head -n 1 "${saved}" | tr -d '[:space:]'
+  return 0
+}
+
+#######################################
+# The "Email" line of a run's summary: the address, or why there is none.
+# Arguments:
+#   --email's value (may be ""), and true for --no-email.
+#######################################
+procedure_email_row() {
+  local to
+  to="$(procedure_email_to "$@")"
+  if [[ -n "${to}" ]]; then
+    printf '%s' "${to}"
+  elif [[ "${2:-false}" == true ]]; then
+    printf '%s' "off (--no-email)"
+  elif [[ "$(procedure_setting "${PROCEDURE_SEND_EMAIL_SETTING}" true)" == false ]]; then
+    printf '%s' "off (${PROCEDURE_SEND_EMAIL_SETTING}: false in settings/settings.yml)"
+  else
+    printf '%s' "no (do step 3, ./3-test-email.sh, or give --email ADDR)"
+  fi
+}
+
+#######################################
+# One value from a request file (input/request.json: ticket, reason, cc),
+# unless it is a CHANGE-ME placeholder. A list (cc) comes out one per line.
+# Arguments:
+#   The request file ("" = none), and the value's name.
+# Outputs:
+#   The value (or nothing) to STDOUT.
+#######################################
+procedure_request_value() {
+  [[ -n "$1" && -r "$1" ]] || return 0
+  python3 - "$1" "$2" <<'PY' 2>/dev/null
+import json, sys
+try:
+    value = json.load(open(sys.argv[1])).get(sys.argv[2], "")
+except (ValueError, OSError, AttributeError):
+    sys.exit(0)
+for v in (value if isinstance(value, list) else [value]):
+    v = str(v or "")
+    if v and "CHANGE-ME" not in v:
+        print(v)
+PY
+}
+
+# Result lines, lined up like 1-requirements.sh.
+procedure_ok()   { printf '  [ OK ]  %-22s %s\n' "$1" "${*:2}"; }
+procedure_fail() { printf '  [FAIL]  %-22s %s\n' "$1" "${*:2}"; }
+procedure_warn() { printf '  [WARN]  %-22s %s\n' "$1" "${*:2}"; }

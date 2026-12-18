@@ -10,7 +10,7 @@
   changed_when: false
   failed_when: false
   until: result_systemd_state.stdout | default('') not in ['initializing', 'starting']
-  retries: "{{ (patch_startup_timeout_seconds | int / 10) | round(0, 'ceil') | int }}"
+  retries: "{{ (snap_startup_timeout_seconds | int / 10) | round(0, 'ceil') | int }}"
   delay: 10
   when: patch_reboot.done | default(false)
 
@@ -56,7 +56,7 @@
   ansible.builtin.command:
     argv: "{{ ['systemctl', 'is-active'] + _svcs }}"
   vars:
-    _svcs: "{{ (patch_services_that_must_run | split(',') if patch_services_that_must_run is string else patch_services_that_must_run) | map('trim') | select | list }}"
+    _svcs: "{{ (snap_services_that_must_run | split(',') if snap_services_that_must_run is string else snap_services_that_must_run) | map('trim') | select | list }}"
   changed_when: false
   failed_when: false
   register: result_services_check
@@ -72,7 +72,7 @@
     patch_service_changes: >-
       {%- set pre = patch_services_before | default({}) -%}
       {%- set post = result_services_after_list.stdout | from_json -%}
-      {%- set ign = patch_services_not_compared | default([]) -%}
+      {%- set ign = snap_services_not_compared | default([]) -%}
       {%- set out = [] -%}
       {%- for n in ((pre.keys() | list) + (post.keys() | list)) | unique | sort -%}
       {%-   if not (ign and n is match('(' ~ ign | join('|') ~ ')')) -%}
@@ -91,7 +91,7 @@
     patch_service_changes_not_compared: >-
       {%- set pre = patch_services_before | default({}) -%}
       {%- set post = result_services_after_list.stdout | from_json -%}
-      {%- set ign = patch_services_not_compared | default([]) -%}
+      {%- set ign = snap_services_not_compared | default([]) -%}
       {%- set out = [] -%}
       {%- for n in ((pre.keys() | list) + (post.keys() | list)) | unique | sort -%}
       {%-   if ign and n is match('(' ~ ign | join('|') ~ ')') and pre[n] | default(none) != post[n] | default(none) -%}
@@ -186,8 +186,8 @@
     _full: >-
       {%- set out = [] -%}
       {%- for f in patch_after.fs -%}
-      {%- if (f.pcent | default(0, true) | int) >= (patch_disk_full_percent | int) -%}{%- set _ = out.append(f.mount ~ ' ' ~ f.pcent ~ '%') -%}
-      {%- elif (f.ipcent | default(0, true) | int) >= (patch_disk_full_percent | int) -%}{%- set _ = out.append(f.mount ~ ' inodes ' ~ f.ipcent ~ '%') -%}
+      {%- if (f.pcent | default(0, true) | int) >= (snap_disk_full_percent | int) -%}{%- set _ = out.append(f.mount ~ ' ' ~ f.pcent ~ '%') -%}
+      {%- elif (f.ipcent | default(0, true) | int) >= (snap_disk_full_percent | int) -%}{%- set _ = out.append(f.mount ~ ' inodes ' ~ f.ipcent ~ '%') -%}
       {%- endif -%}
       {%- endfor -%}
       {{ out }}
@@ -195,7 +195,7 @@
       {%- set out = [] -%}
       {%- for f in patch_after.fs -%}
       {%- set p = [f.pcent | default(0, true) | int, f.ipcent | default(0, true) | int] | max -%}
-      {%- if p >= (patch_disk_nearly_full_percent | int) and p < (patch_disk_full_percent | int) -%}
+      {%- if p >= (snap_disk_nearly_full_percent | int) and p < (snap_disk_full_percent | int) -%}
       {%- set _ = out.append(f.mount ~ ' ' ~ p ~ '%' ~ (' (inodes)' if (f.ipcent | default(0, true) | int) > (f.pcent | default(0, true) | int) else '')) -%}
       {%- endif -%}
       {%- endfor -%}

@@ -88,9 +88,9 @@ check_command "ssh" ssh "${package_ssh}"
 check_command "curl" curl curl "not found (needed to download govc)"
 check_command "tar" tar tar
 check_command "openssl" openssl openssl \
-  "not found (step 2 uses it to read vCenter's certificate)"
+  "not found (step 4a uses it to read vCenter's certificate)"
 
-# (Email is not checked here: it is used if this machine has it - step 4.)
+# (Email is not checked here: it is used if this machine has it - step 3.)
 
 # govc talks to vCenter.
 if [[ -x "${GOVC}" ]]; then

@@ -1,16 +1,17 @@
 #!/bin/bash
 #
 # checks-lib.sh - shared by the scripts in checks/ (sourced, not run).
-# (The same as kernel-report's, and snap-patch-reboot-check's without
-# its vCenter parts.)
+# The same file in all three tools (kernel-report, pkg-version-check,
+# snap-patch-reboot-check). A tool's own checks helpers, if it has any, are
+# in lib/tool-checks.sh (read at the end).
 #
 # Every check prints result lines and exits:
 #   0  nothing required is missing ([WARN] lines are allowed)
 #   1  something required is missing ([MISS] or [FAIL] lines)
 #   2  wrong usage
 # When CHECK_NEEDS names a file, what could be installed is added to it, one
-# per line ("package NAME" or "sources-ok"): 1-requirements.sh reads it for
-# --install.
+# per line ("package NAME", "sources-ok", or a tool's own, e.g. "govc"):
+# 1-requirements.sh reads it for --install.
 
 # shellcheck disable=SC2034  # some values are used by the checks only
 TOOL_FOLDER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,8 +22,8 @@ readonly MIN_ANSIBLE=2.12      # oldest ansible-core that works (tested: 2.16)
 . "${TOOL_FOLDER}/lib/procedure.sh"
 
 # The program that sends email (settings/settings.yml).
-SENDMAIL="$(procedure_setting "${PROCEDURE_SENDMAIL_SETTING}")"
-readonly SENDMAIL="${SENDMAIL:-/usr/sbin/sendmail}"
+SENDMAIL="$(procedure_setting "${PROCEDURE_SENDMAIL_SETTING}" /usr/sbin/sendmail)"
+readonly SENDMAIL
 
 fails=0              # [MISS] / [FAIL] lines
 warnings=0           # [WARN] lines
@@ -177,3 +178,9 @@ check_done() {
   (( fails == 0 ))
   exit $?
 }
+
+# The tool's own checks helpers, if any (snap-patch-reboot-check: vCenter).
+if [[ -r "${TOOL_FOLDER}/lib/tool-checks.sh" ]]; then
+  # shellcheck source=/dev/null
+  . "${TOOL_FOLDER}/lib/tool-checks.sh"
+fi

@@ -67,7 +67,7 @@
       (role on this VM: {{ patch_vcenter_access.roles | join(', ') or 'none' }}). In vCenter, give it a role with
       Virtual machine > Snapshot management > Create snapshot (VirtualMachine.State.CreateSnapshot) on this VM.
     quiet: true
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 # VMware Tools reports the guest's IPs and hostname; make sure the VM we are
 # about to snapshot really is the server we SSH to.
@@ -95,11 +95,11 @@
   ansible.builtin.set_fact:
     patch_snapshot:
       name: "{{ patch_run.snap_name }}"
-      description: "snap-patch-reboot-check run {{ patch_run.stamp }} by {{ patch_run.user }} for {{ patch_request.requester.email | default('') }}"
+      description: "snap-patch-reboot-check run {{ patch_run.stamp }} by {{ patch_run.user }}"
       datastores: "{{ patch_vm.datastores }}"
       required_gb: >-
-        {{ [patch_snapshot_min_free_gb | int,
-            ((patch_vm.committed_gb | int) * (patch_snapshot_reserve_percent | int) / 100) | round(0, 'ceil') | int] | max }}
+        {{ [snap_snapshot_min_free_gb | int,
+            ((patch_vm.committed_gb | int) * (snap_snapshot_reserve_percent | int) / 100) | round(0, 'ceil') | int] | max }}
       # snapshots the VM already has (any, by anyone): reported, never touched
       others: "{{ patch_vm.snapshots }}"
       status: pending
@@ -113,7 +113,7 @@
       {{ ('VM ' ~ patch_vm.name ~ ' has independent disks, which snapshots do not cover: ' ~ patch_vm.independent_disks | join(', '))
          if patch_vm.independent_disks else ('VM ' ~ patch_vm.name ~ ' already has a snapshot named ' ~ patch_snapshot.name) }}
     quiet: true
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 - name: Check free space on the VM's datastores
   ansible.builtin.command:

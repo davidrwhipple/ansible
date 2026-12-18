@@ -1,5 +1,5 @@
 ---
-# Run step a - pre-flight (read-only). On the Ansible host, 7-run.sh has already
+# Run step a - pre-flight (read-only). On the Ansible host, 4d-patch-servers.sh has already
 # run 1-requirements.sh (its result is reported here). On each server: not the
 # Ansible host, SSH, sudo, a supported operating system; record every
 # service's state for run step g.
@@ -23,7 +23,7 @@
 - name: Refuse an address that is this machine (localhost, 127.x)
   ansible.builtin.assert:
     that: >-
-      (patch_run.dry_run | bool and patch_allow_dry_run_on_this_machine | bool) or
+      (patch_run.dry_run | bool and snap_allow_dry_run_on_this_machine | bool) or
       not (_address in ['localhost', 'localhost.localdomain', '::1'] or _address.startswith('127.')
            or ansible_connection | default('ssh') == 'local')
     fail_msg: >-
@@ -36,7 +36,7 @@
 
 - name: Wait for SSH
   ansible.builtin.wait_for_connection:
-    timeout: "{{ patch_ssh_timeout_seconds | int }}"
+    timeout: "{{ snap_ssh_timeout_seconds | int }}"
 
 - name: Gather basic facts
   ansible.builtin.setup:
@@ -61,7 +61,7 @@
 - name: Refuse to run against the Ansible host
   ansible.builtin.assert:
     that: >-
-      (patch_run.dry_run | bool and patch_allow_dry_run_on_this_machine | bool) or
+      (patch_run.dry_run | bool and snap_allow_dry_run_on_this_machine | bool) or
       not result_marker.stat.exists
     fail_msg: >-
       {{ inventory_hostname }} is the Ansible host (the machine running this tool): it has the marker file
@@ -72,15 +72,15 @@
 # The OS name and version as shown in the reports, e.g. "RHEL 8.10", "Ubuntu 24.04".
 - name: Note the operating system and its version
   ansible.builtin.set_fact:
-    patch_os_name: "{{ patch_system_names[ansible_facts.distribution] | default(ansible_facts.distribution) }} {{ ansible_facts.distribution_version }}"
+    patch_os_name: "{{ snap_system_names[ansible_facts.distribution] | default(ansible_facts.distribution) }} {{ ansible_facts.distribution_version }}"
 
-# Only the systems listed in patch_supported_systems (settings/settings.yml) are
+# Only the systems listed in snap_supported_systems (settings/settings.yml) are
 # patched: RHEL 8/9/10 and rebuilds (dnf), Ubuntu 20/22/24/26 (apt).
 - name: Check the operating system is a supported one
   ansible.builtin.assert:
     that:
-      - ansible_facts.distribution in patch_supported_systems
-      - (ansible_facts.distribution_major_version | int) in patch_supported_systems[ansible_facts.distribution]
+      - ansible_facts.distribution in snap_supported_systems
+      - (ansible_facts.distribution_major_version | int) in snap_supported_systems[ansible_facts.distribution]
     fail_msg: >-
       {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }} is not supported.
       Supported: RHEL 8/9/10 (and Rocky, AlmaLinux, Oracle Linux, CentOS Stream), Ubuntu 20/22/24/26.
@@ -93,7 +93,7 @@
 
 - name: Note where that tool keeps downloaded packages
   ansible.builtin.set_fact:
-    patch_package_cache_folder: "{{ patch_package_cache_folders[patch_package_tool] }}"
+    patch_package_cache_folder: "{{ snap_package_cache_folders[patch_package_tool] }}"
 
 - name: Check sudo works
   ansible.builtin.command: id -u
@@ -142,7 +142,7 @@
                       ~ (patch_services_before | dict2items | selectattr('value.sub', 'equalto', 'running') | list | length) ~ ' running, '
                       ~ (patch_failed_before | length) ~ ' failed), compared in run step g']}}) }}
   vars:
-    # 1-requirements.sh is run by 7-run.sh before run step a (patch_requirements);
+    # 1-requirements.sh is run by 4d-patch-servers.sh before run step a (patch_requirements);
     # a playbook started directly has only its own Ansible host checks.
     _req: "{{ patch_requirements | default({}) }}"
     _requirements_line: >-

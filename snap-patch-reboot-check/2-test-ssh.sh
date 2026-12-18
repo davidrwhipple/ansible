@@ -1,24 +1,26 @@
 #!/bin/bash
 #
-# 3-test-ssh.sh - PROCEDURE STEP 3 OF 7: test SSH to your servers.
+# 2-test-ssh.sh - PROCEDURE STEP 2: test SSH to your servers.
+# (The same file in all three tools: kernel-report, pkg-version-check,
+# snap-patch-reboot-check.)
 #
 # The tool logs in to the servers with an SSH key, never a password. This
 # script:
 #   1. checks you have an SSH key; if not, offers to make one
-#      (checks/3a-ssh-key.sh)
+#      (checks/2a-ssh-key.sh)
 #   2. if no servers are listed in input/inventory.ini yet, offers to open it so
 #      you can type them in
 #   3. tries to log in to each server with the key; where that does not work
-#      yet, offers to copy your key there (checks/3b-ssh-login.sh --fix).
+#      yet, offers to copy your key there (checks/2b-ssh-login.sh --fix).
 #      Copying asks that server's password once; the first time it also asks
 #      you to accept the server's "host key": type  yes
 # Run it again whenever you add servers. It changes nothing on a server that
 # already lets you in.
 #
 # Usage:
-#   ./3-test-ssh.sh                 uses input/inventory.ini (in this folder)
-#   ./3-test-ssh.sh -i OTHER.ini    another list of servers
-#   ./3-test-ssh.sh -h | --help
+#   ./2-test-ssh.sh                 uses input/inventory.ini (in this folder)
+#   ./2-test-ssh.sh -i OTHER.ini    another list of servers
+#   ./2-test-ssh.sh -h | --help
 #
 # Exit status: 0 = your key works on every server, 1 = not (yet).
 
@@ -53,10 +55,9 @@ servers_listed() {
   [[ -n "$(procedure_servers "${inventory}")" ]] && return 0
   echo
   echo " No servers are listed yet in ${inventory}."
-  echo " Type their names, one per line, in the order to patch them:"
+  echo " Type their names, ${PROCEDURE_SERVERS_HOW}:"
   echo
-  echo "     app01.example.com"
-  echo "     db01.example.com"
+  printf '     %s\n' "${PROCEDURE_SERVERS_EXAMPLE[@]}"
   echo
   echo " In vi: press  i  to type; when done press  Esc  then type  :wq  and Enter."
   echo
@@ -66,28 +67,28 @@ servers_listed() {
 }
 
 main() {
-  procedure_banner 3 "test SSH to your servers (3-test-ssh.sh)"
+  procedure_banner 2 "test SSH to your servers (2-test-ssh.sh)"
   echo
-  if ! "${HERE}/checks/3a-ssh-key.sh"; then
+  if ! "${HERE}/checks/2a-ssh-key.sh"; then
     if ! make_key; then
-      procedure_next 3 "" "again, to make the key"
+      procedure_next 2 "" "again, to make the key"
       exit 1
     fi
     echo
-    "${HERE}/checks/3a-ssh-key.sh"
+    "${HERE}/checks/2a-ssh-key.sh"
   fi
   if ! servers_listed; then
-    procedure_next 3 "" "again, after you list your servers in ${inventory#"${HERE}"/}"
+    procedure_next 2 "" "again, after you list your servers in ${inventory#"${HERE}"/}"
     exit 1
   fi
   echo
-  if "${HERE}/checks/3b-ssh-login.sh" --fix -i "${inventory}"; then
-    procedure_next 4 "" "email is optional: skip to step 5 if you do not want it"
+  if "${HERE}/checks/2b-ssh-login.sh" --fix -i "${inventory}"; then
+    procedure_next 3 "" "email is optional: skip to step 4a if you do not want it"
     exit 0
   fi
   echo
   echo "Some servers do not let you in yet: see the lines above."
-  procedure_next 3 "" "again, after fixing them"
+  procedure_next 2 "" "again, after fixing them"
   exit 1
 }
 

@@ -2,13 +2,12 @@ SNAP-PATCH-REBOOT-CHECK                                     how to use it
 ==========================================================================
 
   New here? Read WHAT THIS TOOL DOES and WORDS YOU WILL SEE, then do
-  SETUP (steps 1 to 5) once. After that, PATCHING (steps 6 and 7) is
-  all you need each time you patch.
+  PREPARE (steps 1 to 3) once. Then do STEP 4.
 
     WHAT THIS TOOL DOES
     WORDS YOU WILL SEE
-    SETUP: steps 1 to 5 (do once)
-    PATCHING: steps 6 and 7 (every time)
+    PREPARE: steps 1 to 3 (do once)
+    STEP 4: PATCHING (4a and 4b once; 4c and 4d every time)
     ANSWERING THE QUESTIONS
     READING THE REPORT
     UNDOING A PATCH (roll back)
@@ -16,20 +15,20 @@ SNAP-PATCH-REBOOT-CHECK                                     how to use it
     WHEN SOMETHING GOES WRONG
     OPTIONS, SETTINGS AND FILES
 
-  THE 7 STEPS, IN ORDER: one script each (the number is the order)
+  THE STEPS, IN ORDER: one script each (the number is the order)
 
-    Once, to set up (see SETUP):
-      1-requirements.sh    check / install what this machine needs
-      2-setup-vcenter.sh   connect to vCenter
-      3-test-ssh.sh        test SSH to your servers
-      4-test-email.sh      test email
-      5-check-servers.sh   check every server (changes nothing)
-    Every time you patch (see PATCHING):
-      6-dry-run.sh         practice run (changes nothing)
-      7-run.sh             the real run
+    Prepare, once (the same steps in kernel-report, pkg-version-check and snap-patch-reboot-check):
+      1-requirements.sh          check / install what this machine needs
+      2-test-ssh.sh              test SSH to your servers
+      3-test-email.sh            test email
+    Step 4, this tool's own (see STEP 4: PATCHING):
+      4a-setup-vcenter.sh        connect to vCenter
+      4b-check-servers.sh        check every server (changes nothing)
+      4c-practice-patching.sh    practice patching (changes nothing)
+      4d-patch-servers.sh        patch: snapshot, update, reboot, check
 
-  Every script shows where you are (PROCEDURE STEP n OF 7) and ends
-  with a NEXT line that says exactly what to type next.
+  Every script shows where you are (PROCEDURE STEP 2 OF 4, ... STEP 4a
+  OF 4) and ends with a NEXT line that says exactly what to type next.
 
 
 WHAT THIS TOOL DOES
@@ -48,7 +47,7 @@ WHAT THIS TOOL DOES
 
   It stops after each of these, shows you what happened, and asks you
   whether to go on. At the end it emails a report (text, web page and
-  PDF) to the person who asked for the patching.
+  PDF) to the address step 3 tested.
 
   Works on these systems (both the servers and the machine you run it
   from):
@@ -74,16 +73,16 @@ WORDS YOU WILL SEE
   govc           a small program that talks to vCenter
   inventory      a text file listing the servers to patch
   dry run        a practice run: checks everything, changes NOTHING
-  requester      the person the patching is done for; gets the report
   sudo           how a normal user runs commands as the root
                  (administrator) user
 
 
-SETUP: steps 1 to 5 (do once)
------------------------------
+PREPARE: steps 1 to 3 (do once)
+-------------------------------
 
-  Do steps 1 to 5 once, in order, on the machine you run the tool on
-  (the Ansible host). Every script ends with a NEXT line: it says what
+  Do steps 1 to 3 once, in order, on the machine you run the tool on
+  (the Ansible host). They are the same in all three tools
+  (kernel-report, pkg-version-check and snap-patch-reboot-check). Every script ends with a NEXT line: it says what
   to type next. A line says [MISS] or [FAIL]? Read it: it says what to
   do. WHEN SOMETHING GOES WRONG has more help.
 
@@ -99,9 +98,8 @@ SETUP: steps 1 to 5 (do once)
       $ cd ansible/snap-patch-reboot-check
       $ ls
 
-      You should see:  1-requirements.sh  2-setup-vcenter.sh
-                       3-test-ssh.sh  4-test-email.sh
-                       5-check-servers.sh  6-dry-run.sh  7-run.sh
+      You should see:  1-requirements.sh  2-test-ssh.sh  3-test-email.sh
+                       4a-setup-vcenter.sh 4b-check-servers.sh 4c-practice-patching.sh 4d-patch-servers.sh
                        usage.txt  input  settings  (and more)
 
       (git clone asks for a login, or says "Permission denied"? Ask
@@ -132,13 +130,15 @@ SETUP: steps 1 to 5 (do once)
 
       It first checks it can download (this can take up to 3 minutes),
       then shows what it will install and asks first: type  y  and Enter.
-      It uses sudo, so it may ask for YOUR password. govc (the program
-      that talks to vCenter) is downloaded into ~/bin/govc.
+      It uses sudo, so it may ask for YOUR password.
 
       You should see:  All requirements present.
+      (Everything the tool needs is listed in docs/requirements.txt.)
 
-      No internet on this machine? On a machine that has it, download
-      govc_Linux_x86_64.tar.gz and checksums.txt (latest release) from
+      govc (the program that talks to vCenter, used in step 4) is
+      downloaded into ~/bin/govc. No internet on this machine? On a
+      machine that has it, download govc_Linux_x86_64.tar.gz and
+      checksums.txt (latest release) from
       github.com/vmware/govmomi/releases, copy both here, then:
 
       $ ./1-requirements.sh --govc govc_Linux_x86_64.tar.gz
@@ -146,45 +146,11 @@ SETUP: steps 1 to 5 (do once)
       It checks the file against checksums.txt, makes sure govc runs on
       this machine, and installs it into ~/bin/govc.
 
-  STEP 2  Connect to vCenter:  ./2-setup-vcenter.sh
-
-
-      You need from your VMware team:
-        - the vCenter address, e.g.  vcenter.example.com
-        - a vCenter username and password for this tool, e.g.
-          svc-patch@vsphere.local  (see "THE VCENTER ACCOUNT" below)
-
-      $ ./2-setup-vcenter.sh
-
-      It asks for the address, the username and the password (the
-      password is not shown while you type). Then it:
-        - fetches vCenter's certificate and shows its fingerprint.
-          Answer  y  if it is your vCenter. (To be sure, open
-          https://<vCenter address> in a browser, click the padlock,
-          and compare the SHA-256 fingerprint.)
-        - logs in once, to prove the login works
-        - saves the login in ~/.config/vcenter/ (only you can read it)
-
-      You should see:  OK: VMware vCenter Server ...   and   Done.
-
-      Nothing is saved unless the login works. Run it again any time
-      the password changes.
-
-      Its certificate cannot be checked ("x509: certificate signed by
-      unknown authority")? It then asks "Skip the certificate check
-      (test lab only)?". Answer  n  for real servers, and ask your
-      VMware team for the certificate of the authority that signed
-      vCenter's. In a TEST LAB you may answer  y : the password then
-      goes to whatever answers at that address, and every run warns
-      about it. (To skip the check straight away:
-      ./2-setup-vcenter.sh --insecure. To turn it back on:
-      ./2-setup-vcenter.sh)
-
-  STEP 3  Test SSH to your servers:  ./3-test-ssh.sh
+  STEP 2  Test SSH to your servers:  ./2-test-ssh.sh
 
       The tool logs in to the servers with an SSH key, not a password.
 
-      $ ./3-test-ssh.sh
+      $ ./2-test-ssh.sh
 
       It does three things, and asks before each:
         - No SSH key yet? It makes one. At the "passphrase" questions
@@ -208,56 +174,82 @@ SETUP: steps 1 to 5 (do once)
           connecting?": type  yes
 
       You should see one  [ OK ] ... works  line per server.
-      Added servers later? Do step 3 again: it only does what is
+      Added servers later? Do step 2 again: it only does what is
       missing.
 
-  STEP 4  Test email:  ./4-test-email.sh
+  STEP 3  Test email:  ./3-test-email.sh
 
       The report is emailed with this machine's sendmail. This tool does
       not set email up: either it already works here, or there is none.
 
-      $ ./4-test-email.sh
+      $ ./3-test-email.sh
 
       - Email here: it asks for your address and sends a test email.
         Look in your inbox (and spam folder), then answer the question
         "Did the test email arrive?"   y  or  n
+        If you answer y, the address is saved (in input/email.txt): from
+        then on, every report is emailed there. To change it, do this step
+        again; for one run only, type --email ADDR (or --no-email).
       - No email here (or the test did not arrive): that is fine. Each
-        email is then saved as a file (.eml) next to the report. For
-        email, ask your Linux or mail team to make sendmail work on this
-        machine, then do this step again.
+        report is still written (in its folder). For email, ask your
+        Linux or mail team to make sendmail work on this machine, then
+        do this step again.
 
-  STEP 5  Check every server:  ./5-check-servers.sh
+  OPTIONAL  The customer's name, a ticket, a reason, a copy of the email
 
-      $ ./5-check-servers.sh
+      In settings/settings.yml (for every run):
 
-      Changes nothing. For every server in input/inventory.ini it checks:
-        - you can log in with your SSH key
-        - you may use sudo there
-        - its system is supported (and it is not this machine)
-        - its VM is found in vCenter
-        - the vCenter login may snapshot that VM
+          snap_customer_name: "Acme Corp"           on top of every report
+          snap_email_cc: ["team@example.com"]       a copy of every email
+          snap_send_email: false                    no email for a while
+                                                   (--email ADDR still sends)
 
-      You should see:  Every server is ready.
-      A line says [FAIL] or [WARN]? It says what to do. Fix it, then run
-      step 5 again.
+      In input/request.json (for the next runs; change it when they change):
 
-  OPTIONAL  Put the customer's name on the reports
+          "ticket": "CHG-12345"                    on the report, and in
+                                                   the email subject
+          "reason": "Monthly patching"             on the report
+          "cc": ["boss@example.com"]               a copy of the email
+
+      Leave a value as "" (or []) to leave it out. Then check again:
+          ./1-requirements.sh
 
 
-      $ vi settings/settings.yml
+STEP 4: PATCHING (4a and 4b once; 4c and 4d every time)
+-------------------------------------------------------
 
-      Set the name of the organization the servers belong to:
+  STEP 4a  Connect to vCenter:  ./4a-setup-vcenter.sh   (once)
 
-          patch_customer_name: "Acme Corp"
+      You need from your VMware team:
+        - the vCenter address, e.g.  vcenter.example.com
+        - a vCenter username and password for this tool, e.g.
+          svc-patch@vsphere.local  (see "THE VCENTER ACCOUNT" below)
 
-      The name then appears:
-        - as "Prepared for: Acme Corp", the first line of the report's
-          Run Summary (text, web page and PDF)
-        - in the web page and PDF headers, and on every PDF page footer
-        - in the email subject, e.g.
-          [snap-patch-reboot-check] Acme Corp 2026-12-17: 2 ok, ...
-      Leave it as "" to show no name. For one run only:
-          7-run.sh -- -e 'patch_customer_name="Acme Corp"'
+      $ ./4a-setup-vcenter.sh
+
+      It asks for the address, the username and the password (the
+      password is not shown while you type). Then it:
+        - fetches vCenter's certificate and shows its fingerprint.
+          Answer  y  if it is your vCenter. (To be sure, open
+          https://<vCenter address> in a browser, click the padlock,
+          and compare the SHA-256 fingerprint.)
+        - logs in once, to prove the login works
+        - saves the login in ~/.config/vcenter/ (only you can read it)
+
+      You should see:  OK: VMware vCenter Server ...   and   Done.
+
+      Nothing is saved unless the login works. Run it again any time
+      the password changes.
+
+      Its certificate cannot be checked ("x509: certificate signed by
+      unknown authority")? It then asks "Skip the certificate check
+      (test lab only)?". Answer  n  for real servers, and ask your
+      VMware team for the certificate of the authority that signed
+      vCenter's. In a TEST LAB you may answer  y : the password then
+      goes to whatever answers at that address, and every run warns
+      about it. (To skip the check straight away:
+      ./4a-setup-vcenter.sh --insecure. To turn it back on:
+      ./4a-setup-vcenter.sh)
 
   THE VCENTER ACCOUNT
 
@@ -268,51 +260,63 @@ SETUP: steps 1 to 5 (do once)
       It does NOT need to remove or revert snapshots: the tool never
       does that. Rolling back is done by a person (see UNDOING A PATCH).
 
-      Every run checks these rights in run step b, dry runs too: the login
-      must see the ESXi hosts and the VMs, and may create snapshots of
-      each VM. If a right is
-      missing, that server stops before anything changes, and the
-      report says which right to add, and where.
+      Every run checks these rights in run step b, practice runs too:
+      the login must see the ESXi hosts and the VMs, and may create
+      snapshots of each VM. If a right is missing, that server stops
+      before anything changes, and the report says which right to add,
+      and where.
 
+  STEP 4b  Check every server:  ./4b-check-servers.sh   (once; again
+           after adding servers)
 
-PATCHING: steps 6 and 7 (every time)
-------------------------------------
+      $ ./4b-check-servers.sh
 
-  Every time: step 6 (the practice run), then step 7 (the real run).
+      Changes nothing. For every server in input/inventory.ini it checks:
+        - you can log in with your SSH key
+        - you may use sudo there
+        - its system is supported (and it is not this machine)
+        - its VM is found in vCenter
+        - the vCenter login may snapshot that VM
+
+      You should see:  Every server is ready.
+      A line says [FAIL] or [WARN]? It says what to do. Fix it, then run
+      step 4b again.
+
+  Every time you patch: step 4c (practice), then step 4d (for real).
   Type them in the tool's folder. The reports go to a dated folder
   in ~/snap-patch-reboot-check-reports/ (never in the tool's folder).
 
-  STEP 6  Practice run:  6-dry-run.sh   (changes nothing)
+  STEP 4c  Practice patching:  ./4c-practice-patching.sh   (changes nothing)
 
-      $ ./6-dry-run.sh
+      $ ./4c-practice-patching.sh
 
-      It first checks this machine (steps 1 to 4) and every server in
-      the list (step 5). It starts only when all of them pass: if one
-      does not, it shows what to fix, and nothing is changed.
+      It first checks this machine (the quick checks of steps 1 to 4a)
+      and every server in the list (step 4b). It starts only when all
+      of them pass: if one does not, it shows what to fix, and nothing
+      is changed.
 
       Answer the questions (see ANSWERING THE QUESTIONS). At the end you
-      get the report by
-      email (and in a dated folder here). Read it. Fix anything marked
-      FAILED before going on.
+      get the report by email (and in a dated folder). Read it. Fix
+      anything marked FAILED before going on.
 
-  STEP 7  The real run:  7-run.sh
+  STEP 4d  Patch the servers:  ./4d-patch-servers.sh
 
-      $ ./7-run.sh
+      $ ./4d-patch-servers.sh
 
       Answer the questions (see ANSWERING THE QUESTIONS). Watch each
       run step. Then read the emailed report (see READING THE REPORT).
 
   Only some servers this time? Give both steps the same list:
 
-      $ ./6-dry-run.sh -l app01.example.com,db01.example.com
-      $ ./7-run.sh -l app01.example.com,db01.example.com
+      $ ./4c-practice-patching.sh -l app01.example.com,db01.example.com
+      $ ./4d-patch-servers.sh -l app01.example.com,db01.example.com
 
       (the names exactly as they are written in input/inventory.ini)
 
   A different list of servers?
 
-      $ ./6-dry-run.sh -i ~/lists/web-servers.ini
-      $ ./7-run.sh -i ~/lists/web-servers.ini
+      $ ./4c-practice-patching.sh -i ~/lists/web-servers.ini
+      $ ./4d-patch-servers.sh -i ~/lists/web-servers.ini
 
 
 ANSWERING THE QUESTIONS
@@ -320,8 +324,6 @@ ANSWERING THE QUESTIONS
 
   At the start you are asked:
 
-      First name, Last name, Email    of the requester (the person the
-                                      patching is for; gets the report)
       Start the run?                  y
       BECOME password                 your sudo password on the
                                       servers (just Enter if none is
@@ -406,14 +408,14 @@ UNDOING A PATCH (roll back)
 INSIDE A RUN: run steps a to g
 ------------------------------
 
-  Each run (step 6 or step 7) goes through these run steps, a to g,
+  Each run (step 4c or 4d) goes through these run steps, a to g,
   for one server at a time. (They are the "Step Results"
   in the report, which also names the file that does each one.)
 
       Run step          What it does                             Changes?
       ----------------  ---------------------------------------  --------
       a pre-flight      this machine: the quick checks of        no
-                        procedure steps 1-4 (1-requirements.sh
+                        procedure steps 1 to 4a (1-requirements.sh
                         --preflight); if something is missing
                         it shows what it would install and
                         asks first.
@@ -435,7 +437,7 @@ INSIDE A RUN: run steps a to g
       g post-check      checks kernel, services and disks, and   no
                         compares every service with run step a
 
-  A dry run does run steps a, b, c and g (and checks there is room for the
+  Practice patching (4c) does run steps a, b, c and g (and checks there is room for the
   snapshot). No snapshot, no update, no reboot.
 
 
@@ -443,23 +445,23 @@ WHEN SOMETHING GOES WRONG
 -------------------------
 
   "[MISS] vCenter login"  or  "missing credentials file"
-      Run:  ./2-setup-vcenter.sh (step 2)
+      Run:  ./4a-setup-vcenter.sh (step 4a)
 
   "Login failed: incorrect user name or password"
-      Check them with your VMware team, then run ./2-setup-vcenter.sh
+      Check them with your VMware team, then run ./4a-setup-vcenter.sh
       again.
 
   "Missing sudo password"  or  "Incorrect sudo password"
       Type your sudo password at the start (BECOME password).
 
   "Permission denied (publickey)"  or  "UNREACHABLE"
-      The SSH key is not on that server. Run:  ./3-test-ssh.sh (step 3)
+      The SSH key is not on that server. Run:  ./2-test-ssh.sh (step 2)
 
   "no VM named ... in vCenter"
       The VM has another name in vCenter (even just other upper/lower
       case). That server stops before any change, and the message shows
-      the whole line to put in input/inventory.ini instead. Step 5
-      (./5-check-servers.sh) shows the same line before a run.
+      the whole line to put in input/inventory.ini instead. Step 4b
+      (./4b-check-servers.sh) shows the same line before a run.
 
   "Not enough free space for the snapshot"
       The datastore is too full. Ask your VMware team.
@@ -472,9 +474,9 @@ WHEN SOMETHING GOES WRONG
       way.
 
   "sendmail not found"
-      This machine has no email. Each email is saved as a .eml file
-      instead. For email, ask your Linux or mail team to make sendmail
-      work here, then test it:  ./4-test-email.sh (step 4).
+      This machine has no email: the report is still written. For
+      email, ask your Linux or mail team to make sendmail work here,
+      then test it:  ./3-test-email.sh (step 3).
 
   "another snap-patch-reboot-check run is already in progress"
       Only one run at a time: wait for the other run to finish (it ends
@@ -486,56 +488,56 @@ WHEN SOMETHING GOES WRONG
 OPTIONS, SETTINGS AND FILES
 ---------------------------
 
-  6-dry-run.sh and 7-run.sh options (all optional; give both the
-  same ones):
+  4c-practice-patching.sh and 4d-patch-servers.sh options (all
+  optional; give both the same ones):
 
-      --dry-run, -n        practice run (that is what 6-dry-run.sh does)
+      --dry-run, -n        practice run (that is what 4c-practice-patching.sh does)
       -i FILE              the list of servers (default: input/inventory.ini)
       -l NAME,NAME         only these servers
-      --first NAME         requester's first name  } filled in at the
-      --last NAME          requester's last name   } questions; you can
-      --email ADDRESS      requester's email       } still change them
-      -r FILE              extra request details: cc, ticket, reason
+      --email ADDRESS      email the report there (default: the address
+                           the email test saved, input/email.txt)
+      -r FILE              the request file: ticket, reason, cc
                            (default: input/request.json)
       -o FOLDER            where reports go (default: where you are;
                            from the tool's folder:
                            ~/snap-patch-reboot-check-reports)
       --no-email           write the report, but do not email it
       -y, --yes            ask no questions (for automatic runs);
-                           needs --first, --last, --email and sudo
-                           without a password
+                           needs sudo without a password
       -K                   with --yes: still ask for the sudo password
       -h, --help           short help
 
       Anything after  --  goes to Ansible, e.g.  -- -v  (more detail)
 
-  input/request.json (optional; extra details for the report):
+  input/request.json (optional; see OPTIONAL in PREPARE):
 
       {
-        "cc":     ["ops-team@example.com"],
         "ticket": "CHG-12345",
-        "reason": "Monthly patching"
+        "reason": "Monthly patching",
+        "cc":     ["ops-team@example.com"]
       }
 
   Settings: settings/settings.yml has every setting, each explained
   there. The ones changed most often:
 
-      patch_reboot_even_without_updates   false   reboot even when
+      snap_reboot_even_without_updates   false   reboot even when
                                                   there were no updates
-      patch_packages_to_skip              []      packages to leave
+      snap_packages_to_skip              []      packages to leave
                                                   alone
-      patch_services_that_must_run        []      services that must be
+      snap_services_that_must_run        []      services that must be
                                                   running afterwards
-      patch_snapshot_min_free_gb          20      datastore room needed
+      snap_snapshot_min_free_gb          20      datastore room needed
                                                   for the snapshot (GB)
-      patch_disk_nearly_full_percent      90      disk use -> WARNING
-      patch_vcenter_datacenter            ""      only needed when
+      snap_disk_nearly_full_percent      90      disk use -> WARNING
+      snap_vcenter_datacenter            ""      only needed when
                                                   vCenter has more than
                                                   one datacenter
-      patch_customer_name                 ""      customer name on the
+      snap_customer_name                 ""      customer name on the
                                                   reports ("Prepared for")
-      patch_email_cc                      []      always copy these
+      snap_email_cc                      []      always copy these
                                                   addresses
+      snap_send_email                    true    false = no email
+                                                  (--email still sends)
 
   More options for a server, in input/inventory.ini (add them on the
   server's line, after its name, with a space between):
@@ -550,7 +552,7 @@ OPTIONS, SETTINGS AND FILES
           the server's IP address: use it when this machine cannot
           find the server by its name (test:  ping -c 1 <name> ).
           Ansible calls it ansible_host; that works too.
-      patch_services_that_must_run='["httpd","postgresql"]'
+      snap_services_that_must_run='["httpd","postgresql"]'
           services that must be running after the reboot
       Any setting from settings/settings.yml works the same way.
 
@@ -559,35 +561,40 @@ OPTIONS, SETTINGS AND FILES
 
   To change a setting for one run only:
 
-      $ ./7-run.sh \
-            -- -e patch_reboot_even_without_updates=true
+      $ ./4d-patch-servers.sh \
+            -- -e snap_reboot_even_without_updates=true
 
   The tool's folder. On top: only what you type or edit.
 
-      1-requirements.sh      step 1: checks / installs what is needed
-                             (--govc FILE: install govc offline)
-      2-setup-vcenter.sh     step 2: sets up the vCenter login
-      3-test-ssh.sh          step 3: test SSH to your servers
-      4-test-email.sh        step 4: test email
-      5-check-servers.sh     step 5: checks every server
-      6-dry-run.sh           step 6: the practice run
-      7-run.sh               step 7: the real run
-      README.md              what this is, in short
-      usage.txt              this guide
+      1-requirements.sh          step 1: check / install what this machine needs
+                                 (--govc FILE: install govc offline)
+      2-test-ssh.sh              step 2: test SSH to your servers
+      3-test-email.sh            step 3: test email
+      4a-setup-vcenter.sh        step 4a: connect to vCenter
+      4b-check-servers.sh        step 4b: check every server
+      4c-practice-patching.sh    step 4c: practice patching
+      4d-patch-servers.sh        step 4d: patch the servers
+      README.md                  what this is, in short
+      usage.txt                  this guide
+
 
   Two folders hold what you edit:
 
-      input/                 what each run works on:
-        inventory.ini        your servers            <- you edit this
-        request.json         optional report extras
-                             (cc, ticket, reason)    <- you may edit
-      settings/              how the tool behaves:
-        settings.yml         all settings            <- you may edit
+      input/                     what each run works on:
+        inventory.ini            your servers             <- you edit this
+        request.json             optional: ticket, reason,
+                                 cc (see OPTIONAL in
+                                 PREPARE)                 <- you may edit
+        email.txt                the address step 3 tested (made by step 3)
+      settings/                  how the tool behaves:
+        settings.yml             all settings             <- you may edit
+                                 (keep the customer name and email
+                                 addresses empty in git)
 
   The other folders (no need to touch them):
 
       checks/                the single checks the steps run, e.g.
-                             checks/5c-vm.sh (each can run alone)
+                             checks/4b3-vm.sh (each can run alone)
       docs/                  USAGE.md (this guide, formatted) and
                              requirements.txt (what is needed)
       lib/                   helper programs (vCenter, PDF, email)

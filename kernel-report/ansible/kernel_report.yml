@@ -16,17 +16,18 @@
 #   It checks each host's OS first, then runs only the steps for that OS.
 #   At the end it writes one report, covering every host, on the machine
 #   running Ansible: kernel-report-all-YYYYMMDD-HHMMSS.txt / .html / .pdf,
-#   and emails it if kernel_email_to is set (tasks/report.yml).
+#   and emails it if kernel_email_to is set (by 4a-report-kernels.sh;
+#   tasks/report.yml).
 #
-#   4-run.sh --rhel / --ubuntu: only that OS's servers are in the report.
+#   4a-report-kernels.sh --rhel / --ubuntu: only that OS's servers are in the report.
 #
 # ROOT / SUDO:
 #   NOT needed. Every command used here can be run by a normal user.
 #   That is why "become: false" is set below.
 #
 # HOW TO RUN: with the run script, one folder up (see usage.txt):
-#   ../4-run.sh
-#   ../4-run.sh -l <hostname>        (only that host)
+#   ../4a-report-kernels.sh
+#   ../4a-report-kernels.sh -l <hostname>        (only that host)
 #
 #   By hand, in this folder (ansible.cfg here reads ../input/inventory.ini;
 #   the report then goes to /tmp):
@@ -81,7 +82,7 @@
       when: not kr_reachable | bool
 
     # -----------------------------------------------------------------
-    # ONLY ONE OS: 4-run.sh --rhel / --ubuntu sets kernel_report_os.
+    # ONLY ONE OS: 4a-report-kernels.sh --rhel / --ubuntu sets kernel_report_os.
     #   A server running the other OS is left out of the report.
     # -----------------------------------------------------------------
     - name: "Only one OS - Leave out servers running another OS"

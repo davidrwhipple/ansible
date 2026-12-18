@@ -4,12 +4,12 @@
   ansible.builtin.set_fact:
     patch_current_step: reboot
     patch_reboot:
-      wanted: "{{ patch_updates.transaction | default(false) or patch_reboot_even_without_updates | bool or patch_reboot_anyway | default(false) | bool }}"
+      wanted: "{{ patch_updates.transaction | default(false) or snap_reboot_even_without_updates | bool or patch_reboot_anyway | default(false) | bool }}"
 
 - name: Reboot and wait for the server to come back
   ansible.builtin.reboot:
     msg: "Reboot after updates (snap-patch-reboot-check {{ patch_run.stamp }})"
-    reboot_timeout: "{{ patch_reboot_timeout_seconds | int }}"
+    reboot_timeout: "{{ snap_reboot_timeout_seconds | int }}"
     post_reboot_delay: 15
   become: true
   register: result_reboot
@@ -26,7 +26,7 @@
            'time': now(fmt='%H:%M:%S'),
            'detail': (['Reboot: completed' ~ ('' if patch_updates.transaction | default(false) else
                                      (' (no updates; requested by the operator)' if patch_reboot_anyway | default(false) | bool
-                                      else ' (no updates; patch_reboot_even_without_updates is set)')),
+                                      else ' (no updates; snap_reboot_even_without_updates is set)')),
                        'Back online after: ' ~ result_reboot.elapsed | default(0) ~ ' seconds'] if result_reboot is not skipped
                       else ['Reboot: not needed (nothing was updated)'])}}) }}
 

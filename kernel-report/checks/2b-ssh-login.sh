@@ -7,8 +7,9 @@
 # there (ssh-copy-id: asks that server's password once, and the first time
 # asks you to accept the server's "host key": type  yes).
 #
-# Run by 2-test-ssh.sh (with --fix); you can also
-# run it alone:  checks/2b-ssh-login.sh [--fix] [-i INVENTORY]
+# Run by 2-test-ssh.sh (with --fix), and in snap-patch-reboot-check also by
+# 4b-check-servers.sh; you can also run it alone:
+#   checks/2b-ssh-login.sh [--fix] [-i INVENTORY]
 
 set -uo pipefail
 # shellcheck source=lib/checks-lib.sh

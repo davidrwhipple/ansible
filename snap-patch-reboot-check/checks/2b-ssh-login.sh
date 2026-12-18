@@ -1,14 +1,15 @@
 #!/bin/bash
 #
-# 3b-ssh-login.sh - step 3, check b: does every server let you in with
+# 2b-ssh-login.sh - step 2, check b: does every server let you in with
 # your SSH key (no password)?
 #
 # With --fix, for each server that does not yet, it offers to copy your key
 # there (ssh-copy-id: asks that server's password once, and the first time
 # asks you to accept the server's "host key": type  yes).
 #
-# Run by 3-test-ssh.sh (with --fix) and 5-check-servers.sh; you can also
-# run it alone:  checks/3b-ssh-login.sh [--fix] [-i INVENTORY]
+# Run by 2-test-ssh.sh (with --fix), and in snap-patch-reboot-check also by
+# 4b-check-servers.sh; you can also run it alone:
+#   checks/2b-ssh-login.sh [--fix] [-i INVENTORY]
 
 set -uo pipefail
 # shellcheck source=lib/checks-lib.sh
@@ -62,7 +63,7 @@ for line in "${servers[@]}"; do
     fi
     fail "${name}" "still cannot log in with your key"
   else
-    fail "${name}" "your key is not on this server yet - run:  ./3-test-ssh.sh"
+    fail "${name}" "your key is not on this server yet - run:  ./2-test-ssh.sh"
   fi
 done
 check_done

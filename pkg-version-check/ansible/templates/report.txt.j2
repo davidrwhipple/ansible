@@ -57,7 +57,9 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {{ row('Started', pkg_run.started[11:]) }}
 {{ row('Finished', pkg_finished_at[11:] if pkg_finished_at[:10] == pkg_run.started[:10] else pkg_finished_at) }}
 {{ row('Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')) }}
-{{ row('Search', pkg_run.search) }}
+{% if (pkg_request | default({})).ticket | default('') %}{{ row('Ticket', (pkg_request | default({})).ticket) }}
+{% endif %}{% if (pkg_request | default({})).reason | default('') %}{{ row('Reason', (pkg_request | default({})).reason) }}
+{% endif %}{{ row('Search', pkg_run.search) }}
 {{ row('Servers', pkg_servers | length) }}
 {{ row('Performed by', pkg_run.user) }}
 {{ row('Ansible host', pkg_run.controller) }}

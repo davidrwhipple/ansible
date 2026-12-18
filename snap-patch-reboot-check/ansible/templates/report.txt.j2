@@ -17,7 +17,6 @@
                        'postcheck': ['tasks/g-postcheck.yml']} -%}
 {#- every status is shown in capitals -#}
 {%- set status_label = {'ok': 'OK', 'warning': 'WARNING', 'dry-run': 'DRY RUN', 'skipped': 'SKIPPED'} -%}
-{%- set req = patch_request.requester -%}
 {%- set rule = '=' * 110 -%}
 {%- macro st(s) -%}{{ status_label[s] | default(s | string | upper) }}{%- endmacro -%}
 {%- macro utc(t) -%}{{ t | string | regex_replace('^(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?Z$', '\\1 \\2 UTC') }}{%- endmacro -%}
@@ -49,14 +48,13 @@
 SNAP / PATCH / REBOOT / CHECK REPORT{{ '%74s' | format('*** DRY RUN: no snapshot, update or reboot ***' if patch_run.dry_run | bool else 'Run ' ~ patch_run.stamp) }}
 {{ rule }}
 {{ section('Run Summary') }}
-{% if patch_customer_name | default('') | trim %}
-{{ row('Prepared for', patch_customer_name | default('') | trim) }}
+{% if snap_customer_name | default('') | trim %}
+{{ row('Prepared for', snap_customer_name | default('') | trim) }}
 {% endif %}
 {{ row('Date', patch_run.started[:10]) }}
 {{ row('Started', patch_run.started[11:]) }}
 {{ row('Finished', patch_finished_at[11:] if patch_finished_at[:10] == patch_run.started[:10] else patch_finished_at) }}
 {{ row('Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')) }}
-{{ row('Requested by', req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>') }}
 {% if patch_request.ticket | default('') %}{{ row('Ticket', patch_request.ticket) }}
 {% endif %}{% if patch_request.reason | default('') %}{{ row('Reason', patch_request.reason) }}
 {% endif %}

@@ -1,11 +1,11 @@
 #!/bin/bash
 #
-# 5d-vcenter-rights.sh - step 5, check d: may the vCenter login snapshot
+# 4b4-vcenter-rights.sh - step 4b, check 4: may the vCenter login snapshot
 # each server's VM? (Create snapshot, on the VM. The same check runs again
 # in every run: run step b.)
 #
-# Run by 5-check-servers.sh; you can also run it alone:
-#   checks/5d-vcenter-rights.sh [-i INVENTORY]
+# Run by 4b-check-servers.sh; you can also run it alone:
+#   checks/4b4-vcenter-rights.sh [-i INVENTORY]
 
 set -uo pipefail
 # shellcheck source=lib/checks-lib.sh

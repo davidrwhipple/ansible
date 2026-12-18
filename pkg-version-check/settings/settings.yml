@@ -37,16 +37,14 @@ pkg_report_parent_folder: "{{ lookup('env', 'PWD') }}"
 #  EMAIL
 # ==========================================================================
 
-# Send the report by email: true = yes, false = only save it (also as a
-# .eml file). --email ADDR on the command line sends it anyway.
+# Send the report by email: true = yes, false = never (the report is still
+# written, and saved as a .eml file). The address is the one that passed
+# the email test (step 3); --email ADDR sends to ADDR for one run, even
+# when this is false; --no-email sends nothing.
 pkg_send_email: true
 
-# Email the report (PDF, web page and text) to this address after every
-# run, e.g. "ops@example.com". "" = do not email (unless --email is given).
-# --email ADDR sends to ADDR instead; --no-email sends nothing.
-pkg_email_to: ""
-
-# Also send a copy to these addresses. For example: ["boss@example.com"]
+# Always send a copy to these addresses (as well as the "cc" in
+# input/request.json). For example: ["team@example.com", "boss@example.com"]
 pkg_email_cc: []
 
 # The name and address the email comes from.
@@ -65,7 +63,7 @@ pkg_sendmail_program: /usr/sbin/sendmail
 #            case (java finds java-17-openjdk, java-17-openjdk-headless,
 #            tzdata-java, ...). A word that finds nothing installed shows
 #            how many packages in the repositories have it in their name.
-# exact    = only the package with exactly that name (4-run.sh --exact).
+# exact    = only the package with exactly that name (4a-report-packages.sh --exact).
 pkg_match: contains
 
 
@@ -109,7 +107,7 @@ pkg_system_names:
 #  SET BY THE TOOL  -  do not change these here
 # ==========================================================================
 
-# The packages to look up. Set by 4-run.sh.
+# The packages to look up. Set by 4a-report-packages.sh.
 pkg_packages: []
 
 # A server's IP address: "ip=" on its line in input/inventory.ini.

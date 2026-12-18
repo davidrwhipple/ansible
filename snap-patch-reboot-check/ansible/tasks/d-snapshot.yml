@@ -14,9 +14,9 @@
     that: patch_snapshot_space_check.fits
     fail_msg: >-
       Not enough free space for the snapshot of {{ patch_vm.name }}: it needs ~{{ patch_snapshot.required_gb }}G free
-      (patch_snapshot_min_free_gb / patch_snapshot_reserve_percent) on {{ patch_snapshot_space_check.short | join(', ') }}.
+      (snap_snapshot_min_free_gb / snap_snapshot_reserve_percent) on {{ patch_snapshot_space_check.short | join(', ') }}.
     quiet: true
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 - name: Take the snapshot
   ansible.builtin.command:
@@ -26,7 +26,7 @@
       - "{{ patch_vm.name }}"
       - "{{ patch_snapshot.name }}"
       - "{{ patch_snapshot.description }}"
-      - "{{ patch_snapshot_quiesce | bool | string | lower }}"
+      - "{{ snap_snapshot_quiesce | bool | string | lower }}"
   environment: "{{ patch_vcenter_settings }}"
   delegate_to: localhost
   become: false
@@ -72,7 +72,7 @@
     that: patch_snapshot.status in ['ok', 'dry-run']
     fail_msg: "Snapshot {{ patch_snapshot.name }} of {{ patch_vm.name }} {{ 'was skipped (no room)' if patch_snapshot.status == 'skipped' else 'failed' }}: {{ patch_snapshot.problems | join('; ') }}"
     quiet: true
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 - name: Run step d done
   ansible.builtin.set_fact:

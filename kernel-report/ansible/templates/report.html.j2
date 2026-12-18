@@ -58,6 +58,8 @@
 {{ fact('Started', kr_started_at[11:] | e) }}
 {{ fact('Finished', (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) | e) }}
 {{ fact('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
+{% if (kernel_request | default({})).ticket | default('') %}{{ fact('Ticket', (kernel_request | default({})).ticket | e) }}{% endif %}
+{% if (kernel_request | default({})).reason | default('') %}{{ fact('Reason', (kernel_request | default({})).reason | e) }}{% endif %}
 {{ fact('Times', 'all dates and times are in time zone ' ~ (kernel_tz | e)) }}
 {{ fact('Systems', kr_systems | e) }}
 {{ fact('Servers', rows | length) }}

@@ -91,6 +91,8 @@
 {{ fact('Started', pkg_run.started[11:] | e) }}
 {{ fact('Finished', (pkg_finished_at[11:] if pkg_finished_at[:10] == pkg_run.started[:10] else pkg_finished_at) | e) }}
 {{ fact('Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')) }}
+{% if (pkg_request | default({})).ticket | default('') %}{{ fact('Ticket', (pkg_request | default({})).ticket | e) }}{% endif %}
+{% if (pkg_request | default({})).reason | default('') %}{{ fact('Reason', (pkg_request | default({})).reason | e) }}{% endif %}
 {{ fact('Search', pkg_run.search | e) }}
 {{ fact('Servers', pkg_servers | length) }}
 {{ fact('Performed by', pkg_run.user | e) }}

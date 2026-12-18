@@ -61,13 +61,12 @@
 {%- macro bullets(items) -%}
 <ul style="{{ UL }}">{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul>
 {%- endmacro -%}
-{%- set req = patch_request.requester -%}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Snap / Patch / Reboot / Check Report{% if patch_customer_name | default('') | trim %} - {{ patch_customer_name | default('') | trim | e }}{% endif %} {{ patch_run.started }}</title>
+<title>Snap / Patch / Reboot / Check Report{% if snap_customer_name | default('') | trim %} - {{ snap_customer_name | default('') | trim | e }}{% endif %} {{ patch_run.started }}</title>
 </head>
 <body style="margin:0;padding:24px;background:#e8f0fa;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#1f2328;line-height:1.45">
 <div style="max-width:1000px;margin:0 auto;background:#fff;border:1px solid #c9d7ea;padding:0 0 24px">
@@ -75,19 +74,18 @@
 {% endif %}
 <div style="background:#0f4c99;color:#ffffff;padding:18px 28px;margin:0 0 8px">
 <div style="font-size:24px;font-weight:700;color:#ffffff">Snap / Patch / Reboot / Check Report</div>
-<div style="font-size:13px;color:#ffffff">{% if patch_customer_name | default('') | trim %}<a style="color:#ffffff;text-decoration:none">{{ patch_customer_name | default('') | trim | e }}</a> &nbsp;&middot;&nbsp; {% endif %}Run {{ patch_run.stamp }} &nbsp;&middot;&nbsp; {{ patch_run.started }}{% if patch_run.dry_run | bool %} &nbsp;&middot;&nbsp; <b>DRY RUN:</b> no snapshot, update or reboot{% endif %}</div>
+<div style="font-size:13px;color:#ffffff">{% if snap_customer_name | default('') | trim %}<a style="color:#ffffff;text-decoration:none">{{ snap_customer_name | default('') | trim | e }}</a> &nbsp;&middot;&nbsp; {% endif %}Run {{ patch_run.stamp }} &nbsp;&middot;&nbsp; {{ patch_run.started }}{% if patch_run.dry_run | bool %} &nbsp;&middot;&nbsp; <b>DRY RUN:</b> no snapshot, update or reboot{% endif %}</div>
 </div>
 <div style="padding:0 28px">
 
 <h2 style="{{ H2 }}">Run Summary</h2>
 <table style="{{ TABLE }}">
-{% if patch_customer_name | default('') | trim %}{{ fact('Prepared for', (patch_customer_name | default('') | trim) | e) }}
+{% if snap_customer_name | default('') | trim %}{{ fact('Prepared for', (snap_customer_name | default('') | trim) | e) }}
 {% endif %}
 {{ fact('Date', patch_run.started[:10] | e) }}
 {{ fact('Started', patch_run.started[11:] | e) }}
 {{ fact('Finished', (patch_finished_at[11:] if patch_finished_at[:10] == patch_run.started[:10] else patch_finished_at) | e) }}
 {{ fact('Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')) }}
-{{ fact('Requested by', (req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>') | e) }}
 {% if patch_request.ticket | default('') %}{{ fact('Ticket', patch_request.ticket | e) }}{% endif %}
 {% if patch_request.reason | default('') %}{{ fact('Reason', patch_request.reason | e) }}{% endif %}
 {{ fact('Performed by', patch_run.user | e) }}

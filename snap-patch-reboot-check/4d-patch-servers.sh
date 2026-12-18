@@ -1,11 +1,11 @@
 #!/bin/bash
 #
-# 7-run.sh - PROCEDURE STEP 7 OF 7: the real run (snapshot, update, reboot,
-# check). With --dry-run it is step 6, the practice run (6-dry-run.sh runs
+# 4d-patch-servers.sh - PROCEDURE STEP 4d: patch the servers (snapshot, update, reboot,
+# check). With --dry-run it is step 4c, practice patching (4c-practice-patching.sh runs
 # exactly that).
 #
-# Asks for the requester (first name, last name, email), shows what is about
-# to happen and asks before starting. Servers are done one at a time; after
+# Shows what is about to happen (and where the report is emailed) and
+# asks before starting. Servers are done one at a time; after
 # every step the results are shown and you are asked whether to continue
 # (yes), move on to the next server (skip) or stop (quit).
 # Reports are written to <YYYY-MM-DD>-snap-patch-reboot-check/ under the
@@ -14,16 +14,15 @@
 # addresses and server details, so they are NEVER written inside the tool's
 # folder (which gets copied between customers).
 #
-# Usage: 7-run.sh [options] [-- extra ansible-playbook options]
+# Usage: 4d-patch-servers.sh [options] [-- extra ansible-playbook options]
 #   -i, --inventory FILE   servers to process
 #                          (default: input/inventory.ini next to this script)
-#   -r, --request FILE     optional defaults: requester, cc, ticket, reason
+#   -r, --request FILE     optional: ticket, reason, cc
 #                          (default: input/request.json in this folder,
 #                          if present)
-#       --first NAME       requester's first name  } asked for when not
-#       --last NAME        requester's last name   } given (required with
-#       --email ADDR       requester's email       } --yes, unless the
-#                                                    request file has them)
+#       --email ADDR       email the report to ADDR (default: the address
+#                          step 3 tested; none = no email, the report is
+#                          still written)
 #   -l, --limit NAMES      only these servers, e.g. -l web01.example.com,web02.example.com
 #   -n, --dry-run          read-only: checks, update preview, snapshot space
 #                          check; no snapshot, update or reboot
@@ -51,7 +50,6 @@ readonly HERE
 . "${HERE}/lib/procedure.sh"
 readonly EMAIL_RE='^[A-Za-z0-9._%+-]+@'\
 '[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$'
-readonly NAME_RE="^[[:alpha:]][[:alpha:] .'-]*$"
 # Rules 78 characters wide: ==== and ----
 printf -v LINE '%78s' ''
 LINE="${LINE// /=}"
@@ -65,9 +63,7 @@ limit=""
 dry_run=false
 yes=false
 ask_password=false
-send_email=true
-first=""
-last=""
+no_email=false
 email=""
 report_base=""
 report_note=""
@@ -77,6 +73,8 @@ extra=()
 stamp=""          # this run: YYYYMMDD-HHMMSS
 report_dir=""
 hosts=()
+cc=()
+email_row=""
 ticket=""
 reason=""
 requirements_summary=""   # last line of 1-requirements.sh (for the report)
@@ -119,14 +117,12 @@ parse_options() {
       -i|--inventory)       need_value "$@"; inventory="$2"; inventory_given=1; shift ;;
       -r|--request)         need_value "$@"; request="$2"; request_given=1; shift ;;
       -l|--limit)           need_value "$@"; limit="$2"; shift ;;
-      --first)              need_value "$@"; first="$2"; shift ;;
-      --last)               need_value "$@"; last="$2"; shift ;;
       --email)              need_value "$@"; email="$2"; shift ;;
       -o|--reports)         need_value "$@"; report_base="$2"; report_base_given=1; shift ;;
       -n|--dry-run)         dry_run=true ;;
       -y|--yes)             yes=true ;;
       -K|--ask-become-pass) ask_password=true ;;
-      --no-email)           send_email=false ;;
+      --no-email)           no_email=true ;;
       -h|--help)            usage; exit 0 ;;
       --)                   shift; extra=("$@"); break ;;
       *)  echo "Unknown option: $1 - to see every option, type:   ./${0##*/} --help" >&2; exit 2 ;;
@@ -175,40 +171,14 @@ ask() {
 }
 
 #######################################
-# Asks for a value until it matches a pattern. The current value is already
-# on the line, ready to edit (Backspace, Delete, arrows) or accept with Enter.
-# Arguments:
-#   Name of the variable to set, the question, the pattern, the error text.
-#######################################
-prompt() {
-  local variable="$1"
-  local question="$2"
-  local pattern="$3"
-  local error="$4"
-  local current="${!1}"
-  local answer
-  while true; do
-    read -e -r -p "$(printf '   %-11s: ' "${question}")" -i "${current}" \
-      answer || die "no answer"
-    answer="$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<<"${answer}")"
-    if [[ "${answer}" =~ ${pattern} ]]; then
-      printf -v "${variable}" '%s' "${answer}"
-      return
-    fi
-    echo "     ${error}"
-  done
-}
-
-#######################################
 # A value from the request file, unless it is a CHANGE-ME placeholder.
 # Arguments:
-#   The jq path, e.g. .requester.email
+#   The jq path, e.g. .ticket
 # Outputs:
 #   The value (or nothing) to STDOUT.
 #######################################
 from_request() {
-  [[ -n "${request}" ]] || return 0
-  jq -r "$1 // empty" "${request}" 2>/dev/null | grep -v 'CHANGE-ME'
+  procedure_request_value "${request}" "${1#.}"
 }
 
 #######################################
@@ -248,7 +218,7 @@ check_requirements() {
   local rc
   echo
   echo "${LINE}"
-  echo " FIRST, THIS MACHINE: the quick checks of steps 1-4 (1-requirements.sh --preflight)"
+  echo " FIRST, THIS MACHINE: the quick checks of steps 1-4a (1-requirements.sh --preflight)"
   echo "${LINE}"
   out="$("${HERE}/1-requirements.sh" --no-network --preflight 2>&1)"
   rc=$?
@@ -282,22 +252,22 @@ check_requirements() {
 }
 
 #######################################
-# Step 5's checks on EVERY server in the inventory (SSH, sudo, system, VM,
+# Step 4b's checks on EVERY server in the inventory (SSH, sudo, system, VM,
 # vCenter rights): a run starts only when all of them pass - also with -l,
 # so the list is always right as a whole.
 #######################################
 check_servers() {
   echo
   echo "${LINE}"
-  echo " THEN, EVERY SERVER: the checks of step 5 (5-check-servers.sh)"
+  echo " THEN, EVERY SERVER: the checks of step 4b (4b-check-servers.sh)"
   echo "${LINE}"
-  if ! "${HERE}/5-check-servers.sh" --preflight -i "${inventory}"; then
+  if ! "${HERE}/4b-check-servers.sh" --preflight -i "${inventory}"; then
     echo
     echo "The run did not start, and nothing was changed: every server in the"
     echo "list must pass these checks first (also with -l). No report is"
     echo "written: the lines above say which server, what is wrong and how to"
     echo "fix it. Fix them, then check again:"
-    procedure_next 5 "" "then this step again"
+    procedure_next 4b "" "then this step again"
     exit 1
   fi
 }
@@ -347,42 +317,32 @@ find_servers() {
 }
 
 #######################################
-# Gets the requester: from the options, the request file, or by asking.
+# The email address the report goes to (lib/procedure.sh: --email, else
+# the address step 3 tested; none with --no-email or when snap_send_email
+# is false), and the request file's ticket, reason and cc. Nothing is asked.
 #######################################
-get_requester() {
-  [[ -n "${first}" ]] || first="$(from_request .requester.first_name)"
-  [[ -n "${last}" ]] || last="$(from_request .requester.last_name)"
-  [[ -n "${email}" ]] || email="$(from_request .requester.email)"
-  if [[ "${yes}" == true ]]; then
-    [[ "${first}" =~ ${NAME_RE} && "${last}" =~ ${NAME_RE} \
-       && "${email}" =~ ${EMAIL_RE} ]] \
-      || die "with --yes, give --first, --last and --email" \
-             "(or a request file containing them)"
-  else
-    echo
-    echo " Who is this run for?  (edit the line, then press Enter)"
-    prompt first "First name" "${NAME_RE}" \
-      "please enter a first name (letters, spaces, . ' -)"
-    prompt last "Last name" "${NAME_RE}" \
-      "please enter a last name (letters, spaces, . ' -)"
-    prompt email "Email" "${EMAIL_RE}" \
-      "that does not look like an email address"
-  fi
+get_email() {
+  # lib/procedure.sh: the same rule in all three tools.
+  email_row="$(procedure_email_row "${email}" "${no_email}")"
+  email="$(procedure_email_to "${email}" "${no_email}")"
+  [[ -z "${email}" || "${email}" =~ ${EMAIL_RE} ]] \
+    || die "'${email}' does not look like an email address"
   ticket="$(from_request .ticket)"
   reason="$(from_request .reason)"
+  mapfile -t cc < <(from_request .cc)
 }
 
 #######################################
 # Summary lines: " Label      : value", a continuation line, a step line.
 #######################################
 row() {
-  printf ' %-11s: %s\n' "$1" "$2"
+  printf ' %-13s: %s\n' "$1" "$2"
 }
 more() {
-  printf ' %-11s  %s\n' "" "$1"
+  printf ' %-13s  %s\n' "" "$1"
 }
 step() {
-  printf ' %-11s  %s  %-30s %s\n' "" "$1" "$2" "$3"
+  printf ' %-13s  %s  %-30s %s\n' "" "$1" "$2" "$3"
 }
 
 #######################################
@@ -403,7 +363,6 @@ show_summary() {
   echo "${LINE}"
   printf ' %-40s%37s\n' "SNAP / PATCH / REBOOT / CHECK" "${title_note}"
   echo "${LINE}"
-  row "Requester" "${first} ${last} <${email}>"
   row "Ticket" "${ticket:-none}"
   row "Reason" "${reason:-none}"
   row "Inventory" "${inventory}"
@@ -413,11 +372,8 @@ show_summary() {
   done
   row "Reports" "${report_dir}/"
   [[ -n "${report_note}" ]] && more "${report_note}"
-  if [[ "${send_email}" == true ]]; then
-    row "Email" "to the requester when finished"
-  else
-    row "Email" "off (--no-email)"
-  fi
+  row "Email" "${email_row}"
+  (( ${#cc[@]} > 0 )) && more "cc: ${cc[*]}"
   if [[ "${yes}" == true ]]; then
     row "Prompts" "none (--yes)"
   else
@@ -433,7 +389,7 @@ show_summary() {
   row "Run steps" ""
   step a "pre-flight checks" "read-only"
   more "    this machine: 1-requirements.sh (done above)"
-  more "    every server: the checks of step 5 (done above)"
+  more "    every server: the checks of step 4b (done above)"
   more "    each server: SSH, sudo, supported OS, not this machine,"
   more "    services recorded, compared in run step g"
   step b "vCenter lookup" "read-only"
@@ -465,14 +421,10 @@ run_playbook() {
   local arguments
   mkdir -p "${report_dir}" || die "cannot create ${report_dir}"
 
-  # This run's request: the request file (if any) with the requester as
-  # entered.
+  # This run's request (kept with the reports): the request file, if any.
   run_request="${report_dir}/request-${stamp}.json"
   [[ -n "${request}" ]] && base="$(cat "${request}")"
-  jq -n --argjson base "${base}" \
-        --arg f "${first}" --arg l "${last}" --arg e "${email}" \
-        '$base + {requester: {first_name: $f, last_name: $l, email: $e}}' \
-        > "${run_request}" \
+  jq -n --argjson base "${base}" '$base' > "${run_request}" \
     || die "could not write ${run_request}"
 
   export ANSIBLE_CONFIG="${HERE}/ansible/ansible.cfg"
@@ -480,13 +432,15 @@ run_playbook() {
   [[ "${yes}" == true ]] && asking=false
   settings="$(jq -nc --arg stamp "${stamp}" --arg folder "${report_dir}" \
     --arg request "${run_request}" --argjson dry "${dry_run}" \
-    --argjson ask "${asking}" --argjson email "${send_email}" \
+    --argjson ask "${asking}" --argjson email "$([[ -n "${email}" ]] && echo true || echo false)" \
+    --arg to "${email}" \
     --arg req_summary "${requirements_summary}" \
     --argjson req_ok "${requirements_ok}" \
     --args \
     '{patch_run_stamp: $stamp, patch_report_folder: $folder,
-      patch_request_file: $request, patch_dry_run: $dry,
-      patch_ask_at_checkpoints: $ask, patch_send_email: $email,
+      snap_request_file: $request, snap_dry_run: $dry,
+      snap_ask_at_checkpoints: $ask, snap_send_email: $email,
+      snap_email_to: $to,
       patch_requirements: {summary: $req_summary, ok: $req_ok,
                            warnings: $ARGS.positional}}' \
     "${requirements_warnings[@]}")"
@@ -510,9 +464,9 @@ run_playbook() {
 #######################################
 banner() {
   if [[ "${dry_run}" == true ]]; then
-    procedure_banner 6 "practice run (6-dry-run.sh) - changes nothing"
+    procedure_banner 4c "practice patching (4c-practice-patching.sh) - changes nothing"
   else
-    procedure_banner 7 "the REAL run (7-run.sh): snapshot, update, reboot, check"
+    procedure_banner 4d "patch the servers - REAL (4d-patch-servers.sh): snapshot, update, reboot, check"
   fi
 }
 
@@ -525,14 +479,14 @@ next_step() {
   if (( $1 != 0 )); then
     echo
     echo "Something went wrong: read the report, and usage.txt, \"WHEN SOMETHING GOES WRONG\"."
-    procedure_next 6 "" "again, after fixing it"
+    procedure_next 4c "" "again, after fixing it"
   elif [[ "${dry_run}" == true ]]; then
     echo
     echo "Read the practice report. If it looks right:"
-    procedure_next 7 "" "the real run, on the same servers"
+    procedure_next 4d "" "patch them for real, the same servers"
   else
     echo
-    echo "Done. Next time you patch: step 6 (practice), then step 7."
+    echo "Done. Next time you patch: step 4c (practice), then step 4d."
   fi
 }
 
@@ -568,7 +522,7 @@ main() {
   find_servers
   check_servers
   choose_report_folder
-  get_requester
+  get_email
   show_summary
   if ! ask " Start the run?"; then
     echo "Nothing done."

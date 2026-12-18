@@ -10,7 +10,7 @@
 # (the name in other upper/lower case, the full name, the VM with the
 # server's IP or hostname, as VMware Tools reports them). The server then
 # stops here, before any change, and the report shows what was found and the
-# whole line to put in the inventory. Step 5 (5-check-servers.sh) finds the
+# whole line to put in the inventory. Step 5 (4b-check-servers.sh) finds the
 # same thing before a run.
 
 - name: Start run step b

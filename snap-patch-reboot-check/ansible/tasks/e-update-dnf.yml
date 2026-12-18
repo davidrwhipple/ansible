@@ -24,9 +24,9 @@
     name: "*"
     state: latest
     update_cache: true
-    exclude: "{{ patch_packages_to_skip }}"
+    exclude: "{{ snap_packages_to_skip }}"
   become: true
-  async: "{{ patch_update_timeout_seconds | int }}"
+  async: "{{ snap_update_timeout_seconds | int }}"
   poll: 15
   register: result_dnf_update
 

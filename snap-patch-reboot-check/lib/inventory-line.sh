@@ -4,7 +4,7 @@
 # a VM name: the whole line, ready to copy in place of the old one.
 #
 # Usage: inventory-line.sh INVENTORY SERVER VM_NAME
-# Used by checks/5c-vm.sh (step 5) and run step b.
+# Used by checks/4b3-vm.sh (step 4b) and steps 4c / 4d.
 
 set -uo pipefail
 inventory="$1"

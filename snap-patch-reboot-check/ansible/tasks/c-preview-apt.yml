@@ -8,7 +8,7 @@
 - name: Ask apt what the update would do (refresh the package lists, then simulate)
   ansible.builtin.shell: |
     echo "### UPDATE"
-    apt-get -o DPkg::Lock::Timeout={{ patch_apt_lock_wait_seconds | int }} update 2>&1
+    apt-get -o DPkg::Lock::Timeout={{ snap_apt_lock_wait_seconds | int }} update 2>&1
     echo "### RC $?"
     echo "### SIMULATE"
     apt-get -s -o Debug::NoLocking=1 full-upgrade 2>&1

@@ -1,6 +1,8 @@
 #!/bin/bash
 #
-# 4-test-email.sh - PROCEDURE STEP 4 OF 7: test email.
+# 3-test-email.sh - PROCEDURE STEP 3: test email.
+# (The same file in all three tools: kernel-report, pkg-version-check,
+# snap-patch-reboot-check.)
 #
 # The reports are emailed with this machine's sendmail (/usr/sbin/sendmail,
 # or the program named in settings/settings.yml).
@@ -12,10 +14,14 @@
 #     email is saved as a file (.eml) next to the report.
 #
 # Usage:
-#   ./4-test-email.sh
-#   ./4-test-email.sh -h | --help
+#   ./3-test-email.sh
+#   ./3-test-email.sh -h | --help
 #
-# Exit status: 0 = the test email arrived, 1 = email does not work here.
+# When the test email arrives, its address is saved in input/email.txt:
+# the reports are emailed there.
+#
+# Exit status: 0 = the test email arrived, or no address was given (no
+#              test); 1 = email does not work here.
 
 set -uo pipefail
 
@@ -24,9 +30,7 @@ readonly HERE
 # shellcheck source=lib/checks-lib.sh
 . "${HERE}/lib/checks-lib.sh"
 check_options "$@"
-# The program that sends email: patch_sendmail_program in settings/settings.yml.
-SENDMAIL="$(procedure_setting "${inventory}" patch_sendmail_program /usr/sbin/sendmail)"
-readonly SENDMAIL
+
 
 #######################################
 # Says what happens without email, and ends the step.
@@ -39,7 +43,7 @@ no_email() {
   echo
   echo " Until then the tool still works: each email is saved as a file"
   echo " (.eml) next to the report."
-  procedure_next 5
+  procedure_next 4a
   exit 1
 }
 
@@ -64,9 +68,9 @@ wait_for_queue() {
 
 main() {
   local to
-  procedure_banner 4 "test email (4-test-email.sh)"
+  procedure_banner 3 "test email (3-test-email.sh)"
   echo
-  "${HERE}/checks/4a-mail.sh"
+  "${HERE}/checks/3a-mail.sh"
   [[ -x "${SENDMAIL}" ]] || no_email
 
   echo
@@ -75,20 +79,24 @@ main() {
   to="${to// /}"
   if [[ -z "${to}" ]]; then
     echo "   No test email sent. Do this step again any time to test."
-    procedure_next 5
+    procedure_next 4a
     exit 0
   fi
-  printf 'To: %s\nSubject: [snap-patch-reboot-check] test email from %s\n\n%s\n' \
-    "${to}" "$(hostname -f 2>/dev/null || hostname)" \
-    "If you can read this, snap-patch-reboot-check can email its reports." \
+  printf 'To: %s\nSubject: [%s] test email from %s\n\n%s\n' \
+    "${to}" "${PROCEDURE_TOOL}" "$(hostname -f 2>/dev/null || hostname)" \
+    "If you can read this, ${PROCEDURE_TOOL} can email its reports." \
     | "${SENDMAIL}" -t || { echo "   sendmail would not take it."; no_email; }
   wait_for_queue
   echo
   echo " Look in the inbox of ${to} (and its spam folder; it can take a minute)."
   if procedure_yesno " Did the test email arrive?"; then
+    # The address that works is the one for the reports: input/email.txt
+    # (git ignores it). --email ADDR on a run still wins.
+    printf '%s\n' "${to}" > "${HERE}/input/email.txt"
     echo
-    echo " Email works: the reports will be emailed."
-    procedure_next 5
+    echo " Email works. Every report will now be emailed there."
+    echo "   Saved: ${to} (in input/email.txt; do this step again to change it)"
+    procedure_next 4a
     exit 0
   fi
   no_email

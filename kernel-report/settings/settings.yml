@@ -34,16 +34,14 @@ kernel_customer_name: ""
 #  EMAIL
 # ==========================================================================
 
-# Send the report by email: true = yes, false = only save it (also as a
-# .eml file). --email ADDR on the command line sends it anyway.
+# Send the report by email: true = yes, false = never (the report is still
+# written, and saved as a .eml file). The address is the one that passed
+# the email test (step 3); --email ADDR sends to ADDR for one run, even
+# when this is false; --no-email sends nothing.
 kernel_send_email: true
 
-# Email the report (PDF, web page and text) to this address after every
-# run, e.g. "ops@example.com". "" = do not email (unless --email is given).
-# --email ADDR sends to ADDR instead; --no-email sends nothing.
-kernel_email_to: ""
-
-# Also send a copy to these addresses. For example: ["boss@example.com"]
+# Always send a copy to these addresses (as well as the "cc" in
+# input/request.json). For example: ["team@example.com", "boss@example.com"]
 kernel_email_cc: []
 
 # The name and address the email comes from.
@@ -66,18 +64,18 @@ kernel_ssh_timeout_seconds: 30
 #  SET BY THE TOOL  -  do not change these here
 # ==========================================================================
 
-# Where the report is written. 4-run.sh sets it to the
+# Where the report is written. 4a-report-kernels.sh sets it to the
 # report folder; /tmp only when a playbook is run by hand.
 kernel_report_folder: /tmp
 
-# The date and time in the report's file name. Set by 4-run.sh.
+# The date and time in the report's file name. Set by 4a-report-kernels.sh.
 kernel_report_stamp: "{{ lookup('pipe', 'TZ=' ~ kernel_tz ~ ' date +%Y%m%d-%H%M%S') }}"
 
 # The run's log, named in the report for servers that FAILED. Set by
-# 4-run.sh.
+# 4a-report-kernels.sh.
 kernel_report_log: ""
 
-# Which servers: all, rhel or ubuntu (4-run.sh --rhel / --ubuntu). With
+# Which servers: all, rhel or ubuntu (4a-report-kernels.sh --rhel / --ubuntu). With
 # rhel or ubuntu, servers running the other OS are left out of the report.
 kernel_report_os: all
 

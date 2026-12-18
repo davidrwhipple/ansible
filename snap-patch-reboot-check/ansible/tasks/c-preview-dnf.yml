@@ -5,8 +5,8 @@
 - name: Ask dnf what the update would do (--assumeno = answer no, install nothing)
   ansible.builtin.command:
     # --refresh: fetch the latest package lists first.
-    # --exclude=NAME for every package in patch_packages_to_skip.
-    argv: "{{ ['dnf', 'update', '--assumeno', '--refresh'] + (patch_packages_to_skip | map('regex_replace', '^', '--exclude=') | list) }}"
+    # --exclude=NAME for every package in snap_packages_to_skip.
+    argv: "{{ ['dnf', 'update', '--assumeno', '--refresh'] + (snap_packages_to_skip | map('regex_replace', '^', '--exclude=') | list) }}"
   environment:
     LC_ALL: C          # English output, so it can be read reliably
   become: true

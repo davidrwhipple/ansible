@@ -1,13 +1,13 @@
 #!/bin/bash
 #
-# 5c-vm.sh - step 5, check c: can each server's VM be found in vCenter?
+# 4b3-vm.sh - step 4b, check 3: can each server's VM be found in vCenter?
 #
 # It looks for a VM named like the server (or vm_name= from the inventory).
 # If there is none, that server FAILS: it shows what it found instead (e.g.
 # the same name in other upper/lower case) and the whole line to put in the
 # inventory instead.
-# Run by 5-check-servers.sh; you can also run it alone:
-#   checks/5c-vm.sh [-i INVENTORY]
+# Run by 4b-check-servers.sh; you can also run it alone:
+#   checks/4b3-vm.sh [-i INVENTORY]
 
 set -uo pipefail
 # shellcheck source=lib/checks-lib.sh

@@ -3,32 +3,31 @@
 <!-- Made from usage.txt by tools/usage-to-md.py: edit usage.txt instead. -->
 
 New here? Read WHAT THIS TOOL DOES and WORDS YOU WILL SEE, then do
-SETUP (steps 1 to 3) once. After that, RUNNING IT (step 4) is all you
-need each time.
+PREPARE (steps 1 to 3) once. Then do STEP 4.
 
 ```text
 WHAT THIS TOOL DOES
 WORDS YOU WILL SEE
-SETUP: steps 1 to 3 (do once)
-RUNNING IT: step 4 (every time)
+PREPARE: steps 1 to 3 (do once)
+STEP 4: THE PACKAGE REPORT (every time)
 READING THE REPORT
 WHEN SOMETHING GOES WRONG
 OPTIONS, SETTINGS AND FILES
 ```
 
-### The 4 steps, in order: one script each (the number is the order)
+### The steps, in order: one script each (the number is the order)
 
 ```text
-Once, to set up (see SETUP):
-  1-requirements.sh    check / install what this machine needs
-  2-test-ssh.sh        test SSH to your servers
-  3-test-email.sh      test email
-Every time (see RUNNING IT):
-  4-run.sh             the run: the package report (changes nothing)
+Prepare, once (the same steps in kernel-report, pkg-version-check and snap-patch-reboot-check):
+  1-requirements.sh          check / install what this machine needs
+  2-test-ssh.sh              test SSH to your servers
+  3-test-email.sh            test email
+Step 4, this tool's own (see STEP 4: THE PACKAGE REPORT):
+  4a-report-packages.sh      the package report (changes nothing)
 ```
 
-Every script shows where you are (PROCEDURE STEP n OF 4) and ends
-with a NEXT line that says exactly what to type next.
+Every script shows where you are (PROCEDURE STEP 2 OF 4, ... STEP 4a
+OF 4) and ends with a NEXT line that says exactly what to type next.
 
 ## What this tool does
 
@@ -65,13 +64,14 @@ repository     a place a server downloads packages from
 inventory      a text file listing the servers
 Ansible host   the Linux machine you run this tool FROM
 Ansible        the program that logs in to the servers and asks them.
-               You do not need to know it: 4-run.sh runs it
+               You do not need to know it: 4a-report-packages.sh runs it
 ```
 
-## Setup: steps 1 to 3 (do once)
+## Prepare: steps 1 to 3 (do once)
 
 Do steps 1 to 3 once, in order, on the machine you run the tool on
-(the Ansible host). Every script ends with a NEXT line: it says what
+(the Ansible host). They are the same in all three tools
+(kernel-report, pkg-version-check and snap-patch-reboot-check). Every script ends with a NEXT line: it says what
 to type next. A line says [MISS] or [FAIL]? Read it: it says what to
 do. WHEN SOMETHING GOES WRONG has more help.
 
@@ -88,8 +88,8 @@ $ git clone <the repository address>
 $ cd ansible/pkg-version-check
 $ ls
 
-You should see:  1-requirements.sh  2-test-ssh.sh
-                 3-test-email.sh  4-run.sh
+You should see:  1-requirements.sh  2-test-ssh.sh  3-test-email.sh
+                 4a-report-packages.sh
                  usage.txt  input  settings  (and more)
 
 (git clone asks for a login, or says "Permission denied"? Ask
@@ -99,9 +99,9 @@ This folder is "the tool's folder": every command in this guide
 is typed there. It can be anywhere; to go back to it later:
 $ cd ~/ansible/pkg-version-check
 
-Your own list of servers is not in git, so a git pull never
-changes it: input/inventory.ini is made (from
-input/inventory.example.ini) the first time you run the tool.
+Your own files are not in git, so a git pull never changes them:
+input/inventory.ini and input/request.json are made (from the
+.example files next to them) the first time you run a step.
 
 Already have it? Get the newest version:
 $ git pull
@@ -116,7 +116,7 @@ It checks everything this machine needs, one line each:
     [ OK ]  present
     [MISS]  missing - must be fixed
     [WARN]  missing but optional, or advice
-Any [MISS] lines? Then type:
+It is normal to see [MISS] lines the first time. Then type:
 
 $ ./1-requirements.sh --install
 
@@ -147,7 +147,7 @@ It does three things, and asks before each:
     In vi: press  i  to type; when done press  Esc  then type
     :wq  and Enter (save and quit).
     A server whose name is not in DNS gets its address too:
-        db01.example.com  ip=192.168.1.20
+        db02.example.com  ip=192.168.1.20
   - It logs in to each server with your key. Where that does not
     work yet it asks "Copy your key ...?": type  y . It then asks
     that server's password, one last time. The very first time
@@ -170,38 +170,48 @@ $ ./3-test-email.sh
 - Email here: it asks for your address and sends a test email.
   Look in your inbox (and spam folder), then answer the question
   "Did the test email arrive?"   y  or  n
+  If you answer y, the address is saved (in input/email.txt): from
+  then on, every report is emailed there. To change it, do this step
+  again; for one run only, type --email ADDR (or --no-email).
 - No email here (or the test did not arrive): that is fine. Each
-  email is then saved as a file (.eml) next to the report. For
-  email, ask your Linux or mail team to make sendmail work on this
-  machine, then do this step again.
+  report is still written (in its folder). For email, ask your
+  Linux or mail team to make sendmail work on this machine, then
+  do this step again.
 ```
 
-### Optional: The customer's name, and email every report
+### Optional: The customer's name, a ticket, a reason, a copy of the email
 
 ```text
-In settings/settings.yml:
+In settings/settings.yml (for every run):
 
-    pkg_customer_name:     "Acme Corp"          on top of every report
-    pkg_email_to:          "ops@example.com"    email every report there
+    pkg_customer_name: "Acme Corp"           on top of every report
+    pkg_email_cc: ["team@example.com"]       a copy of every email
+    pkg_send_email: false                    no email for a while
+                                             (--email ADDR still sends)
 
-To stop all email for a while, without losing the address:
-    pkg_send_email: false     (--email ADDR still sends)
+In input/request.json (for the next runs; change it when they change):
 
-Then check again:   ./1-requirements.sh
+    "ticket": "CHG-12345"                    on the report, and in
+                                             the email subject
+    "reason": "Monthly patching"             on the report
+    "cc": ["boss@example.com"]               a copy of the email
+
+Leave a value as "" (or []) to leave it out. Then check again:
+    ./1-requirements.sh
 ```
 
-## Running it: step 4 (every time)
+## Step 4: the package report (every time)
 
-### Step 4: The run: ./4-run.sh (changes nothing on the servers)
+### Step 4a: The package report: ./4a-report-packages.sh (changes nothing on the servers)
 
-It first checks this machine (the quick checks of step 1), then shows
+It first checks this machine (the quick checks of steps 1 to 3), then shows
 what it is about to do.
 
 In the tool's folder, type the tool and the word to look for (the
 reports go to ~/pkg-version-check-reports/):
 
 ```text
-$ ./4-run.sh java
+$ ./4a-report-packages.sh java
 ```
 
 You see what it is about to do, then (unless you gave --no-refresh) it
@@ -217,26 +227,26 @@ More than one word in one run: put them all on the line, with spaces
 or commas between them:
 
 ```text
-$ ./4-run.sh java jdk python php
-$ ./4-run.sh java,jdk,python,php
+$ ./4a-report-packages.sh java jdk python php
+$ ./4a-report-packages.sh java,jdk,python,php
 ```
 
 Exactly these package names only (not "contains"):
 
 ```text
-$ ./4-run.sh --exact openssl httpd
+$ ./4a-report-packages.sh --exact openssl httpd
 ```
 
 Only some servers:
 
 ```text
-$ ./4-run.sh -l app01.example.com,db01.example.com java
+$ ./4a-report-packages.sh -l app01.example.com,db01.example.com java
 ```
 
 Email the report as well:
 
 ```text
-$ ./4-run.sh java --email you@example.com
+$ ./4a-report-packages.sh java --email you@example.com
 ```
 
 At the end it prints where the report is, and the line to type to read
@@ -349,15 +359,18 @@ pkg-version-check-<date-time>.log
 
 ## Options, settings and files
 
-4-run.sh [options] WORD [WORD...]
+4a-report-packages.sh [options] WORD [WORD...]
 
 ```text
 --exact        only packages with exactly these names
 -i FILE        the list of servers (default: input/inventory.ini)
 -l NAMES       only these servers, e.g. -l app01.example.com,db01.example.com
 -o DIR         put the report folder here (default: where you are)
---email ADDR   email the report to ADDR
---no-email     do not email it (even if pkg_email_to is set)
+-r FILE        the request file: ticket, reason, cc (default:
+               input/request.json)
+--email ADDR   email the report to ADDR (default: the address
+               step 3 tested, input/email.txt)
+--no-email     write the report, but do not email it
 --no-refresh   do not refresh package lists first (no sudo; "latest"
                may be a day or two old)
 -y             ask nothing (for cron); sudo must then need no password
@@ -372,8 +385,8 @@ or FAILED (the report is still written).
 ```text
 Settings: settings/settings.yml (each one is explained there):
   pkg_customer_name      "Prepared for" on the reports, and in the email
-  pkg_email_to           email every report here ("" = no)
-  pkg_email_cc           and a copy to these
+  pkg_send_email         false = no email (--email ADDR still sends)
+  pkg_email_cc           always a copy to these
   pkg_email_from, pkg_email_from_name, pkg_sendmail_program
   pkg_match              contains (default) or exact
   pkg_report_details     false = only the summary (short, for many servers)
@@ -381,26 +394,30 @@ Settings: settings/settings.yml (each one is explained there):
   pkg_ssh_timeout_seconds
 ```
 
-Files, in the tool's folder:
+The tool's folder. On top: only what you type or edit.
 
 ```text
-1-requirements.sh      step 1: checks / installs what this machine needs
-2-test-ssh.sh          step 2: your SSH key works on every server
-3-test-email.sh        step 3: sends a test email
-4-run.sh               step 4: the run (the report)
-README.md              what this is, in short
-usage.txt              this guide
+1-requirements.sh          step 1: check / install what this machine needs
+2-test-ssh.sh              step 2: test SSH to your servers
+3-test-email.sh            step 3: test email
+4a-report-packages.sh      step 4a: the package report
+README.md                  what this is, in short
+usage.txt                  this guide
 ```
 
 Two folders hold what you edit:
 
 ```text
-input/                 your servers:
-  inventory.ini        the list of servers      <- you edit this
-settings/              how the tool behaves:
-  settings.yml         all settings             <- you may edit
-                       (keep the customer name and email
-                       addresses empty in git)
+input/                     what each run works on:
+  inventory.ini            your servers             <- you edit this
+  request.json             optional: ticket, reason,
+                           cc (see OPTIONAL in
+                           PREPARE)                 <- you may edit
+  email.txt                the address step 3 tested (made by step 3)
+settings/                  how the tool behaves:
+  settings.yml             all settings             <- you may edit
+                           (keep the customer name and email
+                           addresses empty in git)
 ```
 
 The other folders (no need to touch them):

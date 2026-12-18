@@ -2,28 +2,27 @@ KERNEL-REPORT                                               how to use it
 ==========================================================================
 
   New here? Read WHAT THIS TOOL DOES and WORDS YOU WILL SEE, then do
-  SETUP (steps 1 to 3) once. After that, RUNNING IT (step 4) is all you
-  need each time.
+  PREPARE (steps 1 to 3) once. Then do STEP 4.
 
     WHAT THIS TOOL DOES
     WORDS YOU WILL SEE
-    SETUP: steps 1 to 3 (do once)
-    RUNNING IT: step 4 (every time)
+    PREPARE: steps 1 to 3 (do once)
+    STEP 4: THE KERNEL REPORT (every time)
     READING THE REPORT
     WHEN SOMETHING GOES WRONG
     OPTIONS, SETTINGS AND FILES
 
-  THE 4 STEPS, IN ORDER: one script each (the number is the order)
+  THE STEPS, IN ORDER: one script each (the number is the order)
 
-    Once, to set up (see SETUP):
-      1-requirements.sh    check / install what this machine needs
-      2-test-ssh.sh        test SSH to your servers
-      3-test-email.sh      test email
-    Every time (see RUNNING IT):
-      4-run.sh             the run: the kernel report (changes nothing)
+    Prepare, once (the same steps in kernel-report, pkg-version-check and snap-patch-reboot-check):
+      1-requirements.sh          check / install what this machine needs
+      2-test-ssh.sh              test SSH to your servers
+      3-test-email.sh            test email
+    Step 4, this tool's own (see STEP 4: THE KERNEL REPORT):
+      4a-report-kernels.sh       the kernel report (changes nothing)
 
-  Every script shows where you are (PROCEDURE STEP n OF 4) and ends
-  with a NEXT line that says exactly what to type next.
+  Every script shows where you are (PROCEDURE STEP 2 OF 4, ... STEP 4a
+  OF 4) and ends with a NEXT line that says exactly what to type next.
 
 
 WHAT THIS TOOL DOES
@@ -60,14 +59,15 @@ WORDS YOU WILL SEE
   inventory      a text file listing the servers
   Ansible host   the Linux machine you run this tool FROM
   Ansible        the program that logs in to the servers and asks them.
-                 You do not need to know it: 4-run.sh runs it
+                 You do not need to know it: 4a-report-kernels.sh runs it
 
 
-SETUP: steps 1 to 3 (do once)
------------------------------
+PREPARE: steps 1 to 3 (do once)
+-------------------------------
 
   Do steps 1 to 3 once, in order, on the machine you run the tool on
-  (the Ansible host). Every script ends with a NEXT line: it says what
+  (the Ansible host). They are the same in all three tools
+  (kernel-report, pkg-version-check and snap-patch-reboot-check). Every script ends with a NEXT line: it says what
   to type next. A line says [MISS] or [FAIL]? Read it: it says what to
   do. WHEN SOMETHING GOES WRONG has more help.
 
@@ -83,8 +83,8 @@ SETUP: steps 1 to 3 (do once)
       $ cd ansible/kernel-report
       $ ls
 
-      You should see:  1-requirements.sh  2-test-ssh.sh
-                       3-test-email.sh  4-run.sh
+      You should see:  1-requirements.sh  2-test-ssh.sh  3-test-email.sh
+                       4a-report-kernels.sh
                        usage.txt  input  settings  (and more)
 
       (git clone asks for a login, or says "Permission denied"? Ask
@@ -94,9 +94,9 @@ SETUP: steps 1 to 3 (do once)
       is typed there. It can be anywhere; to go back to it later:
       $ cd ~/ansible/kernel-report
 
-      Your own list of servers is not in git, so a git pull never
-      changes it: input/inventory.ini is made (from
-      input/inventory.example.ini) the first time you run the tool.
+      Your own files are not in git, so a git pull never changes them:
+      input/inventory.ini and input/request.json are made (from the
+      .example files next to them) the first time you run a step.
 
       Already have it? Get the newest version:
       $ git pull
@@ -109,7 +109,7 @@ SETUP: steps 1 to 3 (do once)
           [ OK ]  present
           [MISS]  missing - must be fixed
           [WARN]  missing but optional, or advice
-      Any [MISS] lines? Then type:
+      It is normal to see [MISS] lines the first time. Then type:
 
       $ ./1-requirements.sh --install
 
@@ -160,48 +160,58 @@ SETUP: steps 1 to 3 (do once)
       - Email here: it asks for your address and sends a test email.
         Look in your inbox (and spam folder), then answer the question
         "Did the test email arrive?"   y  or  n
+        If you answer y, the address is saved (in input/email.txt): from
+        then on, every report is emailed there. To change it, do this step
+        again; for one run only, type --email ADDR (or --no-email).
       - No email here (or the test did not arrive): that is fine. Each
-        email is then saved as a file (.eml) next to the report. For
-        email, ask your Linux or mail team to make sendmail work on this
-        machine, then do this step again.
+        report is still written (in its folder). For email, ask your
+        Linux or mail team to make sendmail work on this machine, then
+        do this step again.
 
-  OPTIONAL  The customer's name, and email every report
+  OPTIONAL  The customer's name, a ticket, a reason, a copy of the email
 
-      In settings/settings.yml:
+      In settings/settings.yml (for every run):
 
-          kernel_customer_name:  "Acme Corp"          on top of every report
-          kernel_email_to:       "ops@example.com"    email every report there
+          kernel_customer_name: "Acme Corp"           on top of every report
+          kernel_email_cc: ["team@example.com"]       a copy of every email
+          kernel_send_email: false                    no email for a while
+                                                   (--email ADDR still sends)
 
-      To stop all email for a while, without losing the address:
-          kernel_send_email: false     (--email ADDR still sends)
+      In input/request.json (for the next runs; change it when they change):
 
-      Then check again:   ./1-requirements.sh
+          "ticket": "CHG-12345"                    on the report, and in
+                                                   the email subject
+          "reason": "Monthly patching"             on the report
+          "cc": ["boss@example.com"]               a copy of the email
+
+      Leave a value as "" (or []) to leave it out. Then check again:
+          ./1-requirements.sh
 
 
-RUNNING IT: step 4 (every time)
--------------------------------
+STEP 4: THE KERNEL REPORT (every time)
+--------------------------------------
 
-  STEP 4  The run:  ./4-run.sh   (changes nothing on the servers)
+  STEP 4a  The kernel report:  ./4a-report-kernels.sh   (changes nothing on the servers)
 
-  It first checks this machine (the quick checks of step 1), then shows
+  It first checks this machine (the quick checks of steps 1 to 3), then shows
   what it is about to do. It asks nothing.
 
   In the tool's folder, type (the reports go to ~/kernel-report-reports/):
 
-        $ ./4-run.sh
+        $ ./4a-report-kernels.sh
 
   Only the RHEL servers, or only the Ubuntu servers:
 
-        $ ./4-run.sh --rhel
-        $ ./4-run.sh --ubuntu
+        $ ./4a-report-kernels.sh --rhel
+        $ ./4a-report-kernels.sh --ubuntu
 
   Only some servers:
 
-        $ ./4-run.sh -l rhel01.example.com,rhel02.example.com
+        $ ./4a-report-kernels.sh -l rhel01.example.com,rhel02.example.com
 
   Email the report as well:
 
-        $ ./4-run.sh --email you@example.com
+        $ ./4a-report-kernels.sh --email you@example.com
 
   At the end it prints where the report is, and the line to type to read
   it, e.g.:
@@ -320,7 +330,7 @@ WHEN SOMETHING GOES WRONG
 OPTIONS, SETTINGS AND FILES
 ---------------------------
 
-  4-run.sh [options]
+  4a-report-kernels.sh [options]
 
     --rhel         only the RHEL servers (each server's OS is checked)
     --ubuntu       only the Ubuntu servers
@@ -328,8 +338,11 @@ OPTIONS, SETTINGS AND FILES
     -l NAMES       only these servers, e.g. -l rhel01.example.com,ubuntu01.example.com
     -o DIR         put the report folder here (default: where you are;
                    from the tool's folder: ~/kernel-report-reports/)
-    --email ADDR   email the report to ADDR
-    --no-email     do not email it (even if kernel_email_to is set)
+    -r FILE        the request file: ticket, reason, cc (default:
+                   input/request.json)
+    --email ADDR   email the report to ADDR (default: the address
+                   step 3 tested, input/email.txt)
+    --no-email     write the report, but do not email it
     -y             ask nothing (for cron): stop if this machine misses
                    something, instead of offering to install it
     --check        only check this machine (the same as ./1-requirements.sh)
@@ -344,27 +357,32 @@ OPTIONS, SETTINGS AND FILES
     kernel_tz              the time zone of every date and time in the
                            report (default: this machine's)
     kernel_customer_name   "Prepared for" on the reports, and in the email
-    kernel_email_to        email every report here ("" = no)
-    kernel_email_cc        and a copy to these
+    kernel_send_email      false = no email (--email ADDR still sends)
+    kernel_email_cc        always a copy to these
     kernel_email_from, kernel_email_from_name, kernel_sendmail_program
 
-  Files, in the tool's folder:
+  The tool's folder. On top: only what you type or edit.
 
-      1-requirements.sh      step 1: checks / installs what this machine needs
-      2-test-ssh.sh          step 2: your SSH key works on every server
-      3-test-email.sh        step 3: sends a test email
-      4-run.sh               step 4: the run (the report)
-      README.md              what this is, in short
-      usage.txt              this guide
+      1-requirements.sh          step 1: check / install what this machine needs
+      2-test-ssh.sh              step 2: test SSH to your servers
+      3-test-email.sh            step 3: test email
+      4a-report-kernels.sh       step 4a: the kernel report
+      README.md                  what this is, in short
+      usage.txt                  this guide
+
 
   Two folders hold what you edit:
 
-      input/                 your servers:
-        inventory.ini        the list of servers      <- you edit this
-      settings/              how the tool behaves:
-        settings.yml         all settings             <- you may edit
-                             (keep the customer name and email
-                             addresses empty in git)
+      input/                     what each run works on:
+        inventory.ini            your servers             <- you edit this
+        request.json             optional: ticket, reason,
+                                 cc (see OPTIONAL in
+                                 PREPARE)                 <- you may edit
+        email.txt                the address step 3 tested (made by step 3)
+      settings/                  how the tool behaves:
+        settings.yml             all settings             <- you may edit
+                                 (keep the customer name and email
+                                 addresses empty in git)
 
   The other folders (no need to touch them):
 

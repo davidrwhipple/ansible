@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# 4-run.sh - PROCEDURE STEP 4 OF 4: the run - the kernel report.
+# 4a-report-kernels.sh - PROCEDURE STEP 4a: the kernel report.
 #
 # For every server in a list: its last 3 kernel updates
 # (and when each was installed), the last reboot, the kernel running now,
@@ -13,7 +13,7 @@
 # to <YYYY-MM-DD>-kernel-report/ under the folder you run this from - or, if
 # that is this tool's own folder (or inside it), under ~/kernel-report-reports/.
 #
-# Usage: 4-run.sh [options] [-- extra ansible-playbook options]
+# Usage: 4a-report-kernels.sh [options] [-- extra ansible-playbook options]
 #       --rhel             only the RHEL servers (each server's OS is checked)
 #       --ubuntu           only the Ubuntu servers
 #                          (default: every server listed; the OS of each is
@@ -24,9 +24,13 @@
 #   -o, --reports DIR      where to put the <date>-kernel-report folder
 #                          (default: current folder; never inside this
 #                          tool's folder)
+#   -r, --request FILE     optional: ticket, reason, cc
+#                          (default: input/request.json in this folder,
+#                          if present)
 #       --email ADDR       email the report (PDF, HTML, text) to ADDR
-#                          (default: kernel_email_to in settings/settings.yml)
-#       --no-email         do not email it, whatever the settings say
+#                          (default: the address step 3 tested; none = no
+#                          email, the report is still written)
+#       --no-email         write the report but do not email it
 #   -y, --yes              no questions (for cron / unattended runs): if
 #                          something is missing on this machine, stop
 #                          instead of offering to install it
@@ -35,11 +39,11 @@
 #   -h, --help
 #
 # Examples:
-#   ./4-run.sh
-#   ./4-run.sh --rhel
-#   ./4-run.sh -l web01.example.com,web02.example.com
-#   ./4-run.sh --email me@example.com
-#   ./4-run.sh -- -e kernel_tz=Europe/London
+#   ./4a-report-kernels.sh
+#   ./4a-report-kernels.sh --rhel
+#   ./4a-report-kernels.sh -l web01.example.com,web02.example.com
+#   ./4a-report-kernels.sh --email me@example.com
+#   ./4a-report-kernels.sh -- -e kernel_tz=Europe/London
 #
 # Full instructions: usage.txt
 #
@@ -61,8 +65,12 @@ inventory="${HERE}/input/inventory.ini"
 os=all            # all, rhel or ubuntu
 yes=false         # --yes: no questions
 limit=""
-email=""          # --email; "" = as settings.yml says
+email=""          # --email; "" = the address step 3 tested
 no_email=false
+request=""        # -r FILE; "" = input/request.json, if present
+ticket=""
+reason=""
+cc=()
 report_base=""
 extra=()
 
@@ -93,14 +101,15 @@ usage() {
 # An option like -l must have a value after it.
 need_value() {
   if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
-    echo "Option $1 needs a value after it, e.g.:   ./4-run.sh $1 ${NEED_EXAMPLE[$1]:-VALUE}" >&2
-    echo "To see every option, type:   ./4-run.sh --help" >&2
+    echo "Option $1 needs a value after it, e.g.:   ./4a-report-kernels.sh $1 ${NEED_EXAMPLE[$1]:-VALUE}" >&2
+    echo "To see every option, type:   ./4a-report-kernels.sh --help" >&2
     exit 2
   fi
 }
 declare -A NEED_EXAMPLE=([-l]="web01.example.com" [--limit]="web01.example.com" [-i]="input/other.ini"
                          [--inventory]="input/other.ini" [-o]="~/reports" [--reports]="~/reports"
-                         [--email]="you@example.com")
+                         [--email]="you@example.com"
+                         [-r]="input/request.json" [--request]="input/request.json")
 
 parse_options() {
   while (( $# > 0 )); do
@@ -110,29 +119,46 @@ parse_options() {
       -i|--inventory)       need_value "$@"; inventory="$2"; shift ;;
       -l|--limit)           need_value "$@"; limit="$2"; shift ;;
       -o|--reports)         need_value "$@"; report_base="$2"; shift ;;
+      -r|--request)         need_value "$@"; request="$2"; shift ;;
       --email)              need_value "$@"; email="$2"; shift ;;
       --no-email)           no_email=true ;;
       -y|--yes)             yes=true ;;
       --check)              exec "${HERE}/1-requirements.sh" ;;
       -h|--help)            usage; exit 0 ;;
       --)                   shift; extra=("$@"); break ;;
-      *)  echo "Unknown option: $1 - to see every option, type:   ./4-run.sh --help" >&2; exit 2 ;;
+      *)  echo "Unknown option: $1 - to see every option, type:   ./4a-report-kernels.sh --help" >&2; exit 2 ;;
     esac
     shift
   done
 }
 
 #######################################
-# The address the report goes to: --email, else the setting (none when
-# the send_email setting is false); none with --no-email.
+# The address the report goes to (lib/procedure.sh: --email, else the one
+# step 3 tested; none with --no-email or when the send_email setting is
+# false).
 #######################################
 email_to() {
-  [[ "${no_email}" == true ]] && return 0
-  if [[ -n "${email}" ]]; then
-    printf '%s' "${email}"
-  elif [[ "$(procedure_setting kernel_send_email)" != false ]]; then
-    procedure_setting kernel_email_to
-  fi
+  procedure_email_to "${email}" "${no_email}"
+}
+
+#######################################
+# The request file's details (input/request.json, or -r FILE): ticket,
+# reason and cc. Checks the cc addresses.
+#######################################
+read_request() {
+  local address
+  [[ -z "${request}" && -e "${HERE}/input/request.json" ]] && request="${HERE}/input/request.json"
+  [[ -n "${request}" ]] || return 0
+  [[ -r "${request}" ]] || die "request file not found: ${request}"
+  python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "${request}" 2>/dev/null \
+    || die "${request} is not valid JSON (see input/request.example.json)"
+  ticket="$(procedure_request_value "${request}" ticket)"
+  reason="$(procedure_request_value "${request}" reason)"
+  mapfile -t cc < <(procedure_request_value "${request}" cc)
+  for address in "${cc[@]}"; do
+    [[ "${address}" =~ ${EMAIL_RE} ]] \
+      || die "in ${request}: cc '${address}' does not look like an email address"
+  done
 }
 
 #######################################
@@ -145,7 +171,7 @@ check_requirements() {
   local out
   echo
   echo "${LINE}"
-  echo " FIRST, THIS MACHINE: the quick checks of step 1 (1-requirements.sh --preflight)"
+  echo " FIRST, THIS MACHINE: the quick checks of steps 1-3 (1-requirements.sh --preflight)"
   echo "${LINE}"
   if out="$("${HERE}/1-requirements.sh" --no-network --preflight 2>&1)"; then
     grep -vE "^${PROCEDURE_TOOL} - requirements on" <<<"${out}" | cat -s
@@ -193,14 +219,14 @@ check_setup() {
   if [[ -n "${to}" ]]; then
     [[ "${to}" =~ ${EMAIL_RE} ]] \
       || miss "email to" "'${to}' does not look like an email address"
-    t="$(procedure_setting kernel_sendmail_program)"
-    [[ -x "${t:-/usr/sbin/sendmail}" ]] \
-      || miss "sendmail" "${t:-/usr/sbin/sendmail} not found: no email can be sent (use --no-email)"
+    t="$(procedure_setting kernel_sendmail_program /usr/sbin/sendmail)"
+    [[ -x "${t}" ]] \
+      || miss "sendmail" "${t} not found: no email can be sent (use --no-email)"
   fi
   if (( missing )); then
     if [[ "${no_servers}" == true ]]; then
       echo >&2
-      echo "NEXT (step 2 of 4), type:   ./2-test-ssh.sh" >&2
+      procedure_next 2 >&2
       echo "    (it opens the list of servers for you, then tests SSH to each)" >&2
     fi
     die "the run cannot start (the [MISS] lines above)"
@@ -265,6 +291,8 @@ show_summary() {
   echo "${LINE}"
   printf ' %-40s%37s\n' "KERNEL REPORT" "(read-only, no sudo)"
   echo "${LINE}"
+  row "Ticket" "${ticket:-none}"
+  row "Reason" "${reason:-none}"
   case "${os}" in
     rhel)   row "Systems" "RHEL only (each server's OS is checked first)" ;;
     ubuntu) row "Systems" "Ubuntu only (each server's OS is checked first)" ;;
@@ -277,7 +305,8 @@ show_summary() {
   done
   row "Reports" "${report_dir}/"
   [[ -n "${report_note}" ]] && more "${report_note}"
-  row "Email" "${to:-no (--email ADDR to send it)}"
+  row "Email" "$(procedure_email_row "${email}" "${no_email}")"
+  (( ${#cc[@]} > 0 )) && more "cc: ${cc[*]}"
   echo "${LINE}"
 }
 
@@ -292,12 +321,15 @@ run_playbook() {
   mkdir -p "${report_dir}" || die "cannot create ${report_dir}"
   export ANSIBLE_CONFIG="${HERE}/ansible/ansible.cfg"
   export ANSIBLE_LOG_PATH="${report_dir}/kernel-report-${stamp}.log"
-  settings="$(python3 -c '
+  settings="$(printf '%s\n' "${cc[@]}" | python3 -c '
 import json, sys
 print(json.dumps({"kernel_report_folder": sys.argv[1], "kernel_report_stamp": sys.argv[2],
                   "kernel_report_log": sys.argv[3], "kernel_email_to": sys.argv[4],
-                  "kernel_report_os": sys.argv[5]}))' \
-    "${report_dir}" "${stamp}" "${ANSIBLE_LOG_PATH}" "$(email_to)" "${os}")" \
+                  "kernel_report_os": sys.argv[5],
+                  "kernel_request": {"ticket": sys.argv[6], "reason": sys.argv[7],
+                                     "cc": sys.stdin.read().split()}}))' \
+    "${report_dir}" "${stamp}" "${ANSIBLE_LOG_PATH}" "$(email_to)" "${os}" \
+    "${ticket}" "${reason}")" \
     || die "could not start (python3)"
   arguments=(-i "${inventory}" -e "${settings}")
   # The report is written on this machine ("localhost"): keep it in the limit.
@@ -312,7 +344,7 @@ take_lock() {
   # One run at a time: the lock is held (file descriptor 9) until we exit.
   exec 9>"${HERE}/.run.lock"
   flock -n 9 || die "another ${PROCEDURE_TOOL} run is already in progress:" \
-    "wait for it to finish, then type ./4-run.sh again"
+    "wait for it to finish, then type ./4a-report-kernels.sh again"
 }
 
 #######################################
@@ -337,7 +369,8 @@ main() {
   local rc
   local report
   parse_options "$@"
-  procedure_banner 4 "the run: the kernel report (4-run.sh)"
+  read_request
+  procedure_banner 4a "the kernel report (4a-report-kernels.sh)"
   take_lock
   check_requirements
   check_setup

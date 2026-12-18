@@ -1,5 +1,9 @@
-# Your own files: made from the .example files the first time you run it.
+# Your own files: made from the .example files the first time a step runs.
 input/inventory.ini
+input/request.json
+# The email address that passed the email test (step 3): yours.
+input/email.txt
+# Made while a run is going.
+.run.lock
 # Made by Python when it runs lib/make-pdf.py.
 __pycache__/
-.run.lock

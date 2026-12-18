@@ -27,19 +27,17 @@
 {%- set status_label = {'ok': 'OK', 'warning': 'WARNING', 'dry-run': 'DRY RUN', 'skipped': 'SKIPPED'} -%}
 {%- set color_of = {'SUCCESS': 'good', 'OK': 'good', 'WARNING': 'warn', 'FAILED': 'bad', 'INSUFFICIENT': 'bad',
                     'STOPPED': 'grey', 'SKIPPED': 'grey', 'DRY RUN': 'brand', 'NOT RUN': 'grey'} -%}
-{%- set req = patch_request.requester -%}
 {%- set doc = namespace(blocks=[]) -%}
 {#- a status cell: capitalised, coloured, bold -#}
 {%- macro status_text(s) -%}{{ status_label[s] | default(s | string | upper) }}{%- endmacro -%}
 {%- set bullet = '\u2022 ' -%}
 
 {#- ---- Run Summary ---- -#}
-{%- set customer = patch_customer_name | default('') | trim -%}
+{%- set customer = snap_customer_name | default('') | trim -%}
 {%- set rows = ([['Prepared for', {'text': customer, 'bold': true}]] if customer else []) + [['Date', patch_run.started[:10]],
                 ['Started', patch_run.started[11:]],
                 ['Finished', patch_finished_at[11:] if patch_finished_at[:10] == patch_run.started[:10] else patch_finished_at],
-                ['Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')],
-                ['Requested by', req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>']] -%}
+                ['Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')]] -%}
 {%- if patch_request.ticket | default('') %}{% set rows = rows + [['Ticket', patch_request.ticket]] %}{% endif -%}
 {%- if patch_request.reason | default('') %}{% set rows = rows + [['Reason', patch_request.reason]] %}{% endif -%}
 {%- set rows = rows + [['Performed by', patch_run.user],

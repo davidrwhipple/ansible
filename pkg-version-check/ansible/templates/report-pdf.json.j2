@@ -47,7 +47,9 @@
       ['Date', pkg_run.started[:10]],
       ['Started', pkg_run.started[11:]],
       ['Finished', pkg_finished_at[11:] if pkg_finished_at[:10] == pkg_run.started[:10] else pkg_finished_at],
-      ['Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')],
+      ['Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')]] +
+      ([['Ticket', (pkg_request | default({})).ticket]] if (pkg_request | default({})).ticket | default('') else []) +
+      ([['Reason', (pkg_request | default({})).reason]] if (pkg_request | default({})).reason | default('') else []) + [
       ['Search', {'text': pkg_run.search, 'bold': true}],
       ['Servers', pkg_servers | length | string],
       ['Performed by', pkg_run.user],

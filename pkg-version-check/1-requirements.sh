@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# 1-requirements.sh - PROCEDURE STEP 1 OF 4: check this machine.
+# 1-requirements.sh - PROCEDURE STEP 1: check this machine.
 #
 # Checks, and if you ask installs, what this tool needs on this machine (the
 # Ansible host: the machine you run the tool on).
@@ -20,8 +20,10 @@
 #   ./1-requirements.sh --no-network   with --install: skip the download check
 #   ./1-requirements.sh -h | --help
 #
-# Before every run, 4-run.sh runs this script with --no-network --preflight:
-# then it leaves out the procedure banner and the NEXT line.
+# Before every run, 4a-report-packages.sh runs this script with --no-network --preflight:
+# then it also runs the quick checks of the later steps
+# (PROCEDURE_PREFLIGHT_CHECKS in lib/tool.sh: the SSH key, mail), and
+# leaves out the procedure banner and the NEXT line.
 #
 # Exit status: 0 = everything required is present, 1 = something is missing.
 
@@ -206,6 +208,11 @@ main() {
   if [[ "${install}" == true && "${network}" == true ]] && { (( ${#missing_packages[@]} > 0 )); }; then
     run_check 1c-network.sh
     read_needs                          # again: what the download check found
+  fi
+  if [[ "${preflight}" == true ]]; then
+    for check in "${PROCEDURE_PREFLIGHT_CHECKS[@]}"; do
+      run_check "${check}"
+    done
   fi
   install_missing
   summary

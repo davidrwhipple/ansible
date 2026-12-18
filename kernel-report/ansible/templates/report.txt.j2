@@ -51,7 +51,9 @@ KERNEL UPDATE REPORT{{ '%90s' | format('Run ' ~ kr_stamp) }}
 {{ row('Started', kr_started_at[11:]) }}
 {{ row('Finished', report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) }}
 {{ row('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
-{{ row('Times', 'all dates and times are in time zone ' ~ kernel_tz) }}
+{% if (kernel_request | default({})).ticket | default('') %}{{ row('Ticket', (kernel_request | default({})).ticket) }}
+{% endif %}{% if (kernel_request | default({})).reason | default('') %}{{ row('Reason', (kernel_request | default({})).reason) }}
+{% endif %}{{ row('Times', 'all dates and times are in time zone ' ~ kernel_tz) }}
 {{ row('Systems', kr_systems) }}
 {{ row('Servers', rows | length) }}
 {{ row('Performed by', kr_user) }}

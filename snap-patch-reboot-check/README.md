@@ -19,29 +19,32 @@ and Ubuntu 20/22/24/26.
 
 ## Start here
 
-Seven steps, one script each. The number in the name is the order:
+First **prepare**, with steps 1 to 3: they are the same in all three tools
+(kernel-report, pkg-version-check and snap-patch-reboot-check). Then
+**step 4**, this tool's own. One script each; the number in the name is the
+order:
 
 | Step | Script | What it does | When |
 |---|---|---|---|
 | 1 | `./1-requirements.sh` | check / install what this machine needs | once |
-| 2 | `./2-setup-vcenter.sh` | connect to vCenter | once |
-| 3 | `./3-test-ssh.sh` | test SSH: your key logs in to every server listed | once |
-| 4 | `./4-test-email.sh` | send a test email (email is used if this machine has it) | once |
-| 5 | `./5-check-servers.sh` | check every server (changes nothing) | once |
-| 6 | `6-dry-run.sh` | practice run (changes nothing) | every time |
-| 7 | `7-run.sh` | the real run: snapshot, update, reboot, check | every time |
+| 2 | `./2-test-ssh.sh` | test SSH: your key logs in to every server listed | once |
+| 3 | `./3-test-email.sh` | test email: the address that works gets every report | once |
+| 4a | `./4a-setup-vcenter.sh` | connect to vCenter | once |
+| 4b | `./4b-check-servers.sh` | check every server (changes nothing) | once |
+| 4c | `./4c-practice-patching.sh` | practice patching (changes nothing) | every time |
+| 4d | `./4d-patch-servers.sh` | patch: snapshot, update, reboot, check | every time |
 
-Every script shows where you are (**PROCEDURE STEP n OF 7**) and ends with a
-**NEXT** line that says exactly what to type next. Each check a step makes is
-also its own small script in `checks/` (e.g. `checks/5c-vm.sh`), which you
-can run alone.
+Every script shows where you are (**PROCEDURE STEP 2 OF 4**, ... **STEP 4a OF
+4**) and ends with a **NEXT** line that says exactly what to type next. Each
+check a step makes is also its own small script in `checks/` (e.g.
+`checks/4b3-vm.sh`), which you can run alone.
 
 Every time you patch, in the tool's folder (reports go to
 `~/snap-patch-reboot-check-reports/`):
 
 ```text
-$ ./6-dry-run.sh     # practice: changes nothing
-$ ./7-run.sh         # the real run
+$ ./4c-practice-patching.sh     # practice: changes nothing
+$ ./4d-patch-servers.sh         # patch them for real
 ```
 
 The full guide, step by step: **usage.txt** (or **docs/USAGE.md**, the same guide,
@@ -67,13 +70,15 @@ and .eml when emailed) and the run log. See usage.txt, "READING THE REPORT".
 
 ## What is where
 
-On top: the 7 step scripts, `README.md` and `usage.txt` (the guide).
+On top: the step scripts, `README.md` and `usage.txt` (the guide).
 
 What you edit is in two folders:
 
 - `input/`: what each run works on.
   - `inventory.ini`: your servers
-  - `request.json`: optional report extras (cc, ticket, reason)
+  - `request.json`: optional: a ticket and a reason (on the report), and
+    who gets a copy of the email (cc)
+  - `email.txt`: the address that passed the email test (made by step 3)
 - `settings/settings.yml`: how the tool behaves (all settings)
 
 The rest is in folders you do not need to touch: `checks/` (the single
@@ -85,13 +90,13 @@ tasks and the report templates) and `tools/` (for maintainers).
 Set it once in `settings/settings.yml`:
 
 ```text
-patch_customer_name: "Acme Corp"
+snap_customer_name: "Acme Corp"
 ```
 
 It then appears as **Prepared for: Acme Corp** at the top of every report
 (text, web page and PDF), in the web page and PDF headers and the PDF page
 footer, and in the email subject. Leave it `""` for no name. See usage.txt,
-"SETUP" ("Optional: put the customer's name on the reports").
+"PREPARE" ("OPTIONAL").
 
 ## No internet on the Ansible host
 
@@ -110,14 +115,14 @@ $ git clone <the repository address>
 $ cd ansible/snap-patch-reboot-check && ./1-requirements.sh
 ```
 
-Then follow usage.txt, "SETUP". The tool runs from wherever it is cloned.
+Then follow usage.txt, "PREPARE". The tool runs from wherever it is cloned.
 Nothing about a site is in git:
 
 - `input/inventory.ini` and `input/request.json` are yours: git ignores
   them. The first step you run makes them from `input/*.example.*`.
 - The vCenter login lives in `~/.config/vcenter/` (made by
-  `2-setup-vcenter.sh`), the reports in `~/snap-patch-reboot-check-reports/`.
-- Keep `patch_customer_name` in `settings/settings.yml` empty in git.
+  `4a-setup-vcenter.sh`), the reports in `~/snap-patch-reboot-check-reports/`.
+- Keep `snap_customer_name` in `settings/settings.yml` empty in git.
 
 To get the newest version: `git pull` (it never changes your own files).
 

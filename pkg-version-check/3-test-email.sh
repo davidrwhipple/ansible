@@ -1,6 +1,8 @@
 #!/bin/bash
 #
-# 3-test-email.sh - PROCEDURE STEP 3 OF 4: test email.
+# 3-test-email.sh - PROCEDURE STEP 3: test email.
+# (The same file in all three tools: kernel-report, pkg-version-check,
+# snap-patch-reboot-check.)
 #
 # The reports are emailed with this machine's sendmail (/usr/sbin/sendmail,
 # or the program named in settings/settings.yml).
@@ -15,7 +17,11 @@
 #   ./3-test-email.sh
 #   ./3-test-email.sh -h | --help
 #
-# Exit status: 0 = the test email arrived, 1 = email does not work here.
+# When the test email arrives, its address is saved in input/email.txt:
+# the reports are emailed there.
+#
+# Exit status: 0 = the test email arrived, or no address was given (no
+#              test); 1 = email does not work here.
 
 set -uo pipefail
 
@@ -37,7 +43,7 @@ no_email() {
   echo
   echo " Until then the tool still works: each email is saved as a file"
   echo " (.eml) next to the report."
-  procedure_next 4
+  procedure_next 4a
   exit 1
 }
 
@@ -73,7 +79,7 @@ main() {
   to="${to// /}"
   if [[ -z "${to}" ]]; then
     echo "   No test email sent. Do this step again any time to test."
-    procedure_next 4
+    procedure_next 4a
     exit 0
   fi
   printf 'To: %s\nSubject: [%s] test email from %s\n\n%s\n' \
@@ -84,9 +90,13 @@ main() {
   echo
   echo " Look in the inbox of ${to} (and its spam folder; it can take a minute)."
   if procedure_yesno " Did the test email arrive?"; then
+    # The address that works is the one for the reports: input/email.txt
+    # (git ignores it). --email ADDR on a run still wins.
+    printf '%s\n' "${to}" > "${HERE}/input/email.txt"
     echo
-    echo " Email works: the reports will be emailed."
-    procedure_next 4
+    echo " Email works. Every report will now be emailed there."
+    echo "   Saved: ${to} (in input/email.txt; do this step again to change it)"
+    procedure_next 4a
     exit 0
   fi
   no_email

@@ -10,8 +10,8 @@
 #   2. Write the report as text, web page (HTML) and PDF:
 #        <report folder>/kernel-report-<all|rhel|ubuntu>-<YYYYMMDD-HHMMSS>.txt
 #                                                              .html  .pdf
-#   3. Email it, if kernel_email_to is set (settings/settings.yml, or
-#      4-run.sh --email ADDR). The email is also saved as .eml.
+#   3. Email it, if kernel_email_to is set (4a-report-kernels.sh sets it:
+#      --email ADDR, else the address step 3 tested). Also saved as .eml.
 #
 # Every task here has "changed_when: false": it writes only on the Ansible
 # machine, so no host is shown as changed in the PLAY RECAP.
@@ -87,7 +87,7 @@
           '--attach', kr_prefix ~ '.html', '--attach', kr_prefix ~ '.txt',
           '--eml', kr_prefix ~ '.eml', '--sendmail', kernel_sendmail_program]
          + (['--attach', kr_prefix ~ '.pdf'] if result_pdf.rc == 0 else [])
-         + (kernel_email_cc | map('regex_replace', '^', '--cc=') | list)
+         + ((((kernel_request | default({})).cc | default([])) + kernel_email_cc) | unique | map('regex_replace', '^', '--cc=') | list)
          + ([] if result_sendmail.stat.exists else ['--no-send']) }}
   vars:
     _failed: "{{ kr_rows | rejectattr('ok') | list | length }}"
@@ -95,6 +95,7 @@
       [kernel-report]{{ (' ' ~ kernel_customer_name | trim) if kernel_customer_name | default('') | trim else '' }}
       {{ kr_rows | length }} server(s) {{ report_time[:10] }}:
       {{ kr_rows | length - _failed | int }} ok{{ (', ' ~ _failed ~ ' FAILED') if _failed | int > 0 else '' }}
+      {{- (' - ticket ' ~ (kernel_request | default({})).ticket) if (kernel_request | default({})).ticket | default('') else '' }}
   register: result_email
   changed_when: false
   failed_when: false
@@ -118,13 +119,13 @@
       {% else %}   PDF: not made ({{ (result_pdf.stderr | default('') | trim).split('\n') | last }}); the text and HTML reports are complete.
       {% endif %}
       {% if kernel_email_to | default('') %}
-       Email:   {{ ('sent to ' ~ kernel_email_to ~ (' (cc ' ~ kernel_email_cc | join(', ') ~ ')' if kernel_email_cc else ''))
+       Email:   {{ ('sent to ' ~ kernel_email_to ~ (' (cc ' ~ ((((kernel_request | default({})).cc | default([])) + kernel_email_cc) | unique | join(', ')) ~ ')' if ((kernel_request | default({})).cc | default([])) + kernel_email_cc else ''))
                    if result_email.rc | default(1) == 0 and result_sendmail.stat.exists
                    else 'WARNING: NOT sent (' ~ ((result_email.stderr | default('') | trim) or (kernel_sendmail_program ~ ' not found')) ~ ')' }}
                 (a copy: {{ kr_prefix }}.eml)
       {% endif %}
 
-# The run script (4-run.sh / 7-run.sh) names a result file in RUN_RESULT_FILE
+# The run script (4a-report-kernels.sh) names a result file in RUN_RESULT_FILE
 # and exits with the number in it: no red "fatal" line for a junior to
 # worry about (the report already says which servers). Run by hand,
 # without the run script, the playbook fails here instead.

@@ -21,14 +21,14 @@
   ansible.builtin.set_fact:
     patch_updates: "{{ patch_updates | combine({'pre': result_state_before.stdout | from_json}) }}"
 
-# Packages in patch_packages_to_skip are put "on hold" (apt will not touch
+# Packages in snap_packages_to_skip are put "on hold" (apt will not touch
 # them) just for this update, and released again afterwards - but only the
 # ones this run held, not ones someone had already put on hold.
 - name: List packages already on hold
   ansible.builtin.command: apt-mark showhold
   changed_when: false
   register: result_already_held
-  when: patch_packages_to_skip | length > 0
+  when: snap_packages_to_skip | length > 0
 
 - name: Update, with the skipped packages on hold
   block:
@@ -36,7 +36,7 @@
       ansible.builtin.dpkg_selections:
         name: "{{ item }}"
         selection: hold
-      loop: "{{ patch_packages_to_skip | difference(result_already_held.stdout_lines | default([])) }}"
+      loop: "{{ snap_packages_to_skip | difference(result_already_held.stdout_lines | default([])) }}"
       become: true
 
     # upgrade: dist is "apt-get dist-upgrade", the same as full-upgrade.
@@ -49,11 +49,11 @@
         upgrade: dist
         update_cache: true
         dpkg_options: force-confdef,force-confold
-        lock_timeout: "{{ patch_apt_lock_wait_seconds | int }}"
+        lock_timeout: "{{ snap_apt_lock_wait_seconds | int }}"
       environment:
         NEEDRESTART_SUSPEND: "1"
       become: true
-      async: "{{ patch_update_timeout_seconds | int }}"
+      async: "{{ snap_update_timeout_seconds | int }}"
       poll: 15
       register: result_apt_update
 
@@ -62,7 +62,7 @@
       ansible.builtin.dpkg_selections:
         name: "{{ item }}"
         selection: install
-      loop: "{{ patch_packages_to_skip | difference(result_already_held.stdout_lines | default([])) }}"
+      loop: "{{ snap_packages_to_skip | difference(result_already_held.stdout_lines | default([])) }}"
       become: true
 
 # Three sections, read below:

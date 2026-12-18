@@ -12,30 +12,33 @@ and Ubuntu.
 
 ## Start here
 
-Four steps, one script each. The number in the name is the order:
+First **prepare**, with steps 1 to 3: they are the same in all three tools
+(kernel-report, pkg-version-check and snap-patch-reboot-check). Then
+**step 4**, this tool's own. One script each; the number in the name is the
+order:
 
 | Step | Script | What it does | When |
 |---|---|---|---|
 | 1 | `./1-requirements.sh` | check / install what this machine needs | once |
 | 2 | `./2-test-ssh.sh` | test SSH: your key logs in to every server listed | once |
-| 3 | `./3-test-email.sh` | send a test email (email is used if this machine has it) | once |
-| 4 | `./4-run.sh` | the run: the kernel report (changes nothing) | every time |
+| 3 | `./3-test-email.sh` | test email: the address that works gets every report | once |
+| 4a | `./4a-report-kernels.sh` | the kernel report (changes nothing) | every time |
 
-Every script shows where you are (**PROCEDURE STEP n OF 4**) and ends with a
-**NEXT** line that says exactly what to type next. Each check a step makes is
-also its own small script in `checks/` (e.g. `checks/2b-ssh-login.sh`), which
-you can run alone.
+Every script shows where you are (**PROCEDURE STEP 2 OF 4**, ... **STEP 4a OF
+4**) and ends with a **NEXT** line that says exactly what to type next. Each
+check a step makes is also its own small script in `checks/` (e.g.
+`checks/2b-ssh-login.sh`), which you can run alone.
 
 Every time, in the tool's folder (reports go to `~/kernel-report-reports/`):
 
 ```text
-$ ./4-run.sh          # the report (changes nothing)
+$ ./4a-report-kernels.sh          # the report (changes nothing)
 ```
 
 - Only RHEL or only Ubuntu servers: `--rhel` / `--ubuntu`
 - Only some servers: `-l web01.example.com,web02.example.com`; another list of servers: `-i FILE`
-- Email the report: add `--email you@example.com` (or set `kernel_email_to` in
-  `settings/settings.yml` to always send it)
+- Email: every report goes to the address step 3 tested; `--email ADDR` for
+  another one, `--no-email` for none
 
 The full guide, step by step: **usage.txt** (or **docs/USAGE.md**, the same guide,
 formatted). You do not need to know Ansible: the scripts run it for you.
@@ -62,12 +65,15 @@ formatted). You do not need to know Ansible: the scripts run it for you.
 
 ## What is where
 
-On top: the 4 step scripts, `README.md` and `usage.txt` (the guide).
+On top: the step scripts, `README.md` and `usage.txt` (the guide).
 
 What you edit is in two folders:
 
 - `input/`: what each run works on.
   - `inventory.ini`: your servers
+  - `request.json`: optional: a ticket and a reason (on the report), and
+    who gets a copy of the email (cc)
+  - `email.txt`: the address that passed the email test (made by step 3)
 - `settings/settings.yml`: how the tool behaves (all settings)
 
 The rest is in folders you do not need to touch: `checks/` (the single
@@ -87,7 +93,7 @@ $ git clone <the repository address>
 $ cd ansible/kernel-report && ./1-requirements.sh
 ```
 
-then follow usage.txt, "SETUP". It runs from wherever it is cloned. Nothing
+then follow usage.txt, "PREPARE". It runs from wherever it is cloned. Nothing
 about a site is in git: `input/inventory.ini` is yours (git ignores it; the
 first run makes it from `input/inventory.example.ini`), and the reports go
 to `~/kernel-report-reports/`. Keep `kernel_customer_name` and the email

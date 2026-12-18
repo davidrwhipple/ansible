@@ -22,9 +22,9 @@
 
 {#- "Inst NAME [OLD-VERSION] (NEW-VERSION ...)": an upgrade when there is an old
     version, a new install when there is none. "Remv NAME [VERSION]": a removal.
-    Packages in patch_packages_to_skip are left out (they are held during the
+    Packages in snap_packages_to_skip are left out (they are held during the
     update, so they will not change). -#}
-{%- set skip = patch_packages_to_skip | default([]) -%}
+{%- set skip = snap_packages_to_skip | default([]) -%}
 {%- set inst = simulate[0] | regex_findall('(?m)^Inst (\\S+) (?:\\[(\\S+)\\] )?\\((\\S+)') | rejectattr('0', 'in', skip) | list -%}
 {%- set remv = simulate[0] | regex_findall('(?m)^Remv (\\S+)(?: \\[(\\S+)\\])?') | rejectattr('0', 'in', skip) | list -%}
 {%- set upgrades = inst | selectattr('1') | list -%}

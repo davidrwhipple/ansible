@@ -17,7 +17,7 @@
   changed_when: false
   failed_when: false
   register: result_snapshot_recheck
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 - name: Stop if the snapshot is gone (no patching without it)
   ansible.builtin.assert:
@@ -35,12 +35,12 @@
     _vm: "{{ (result_snapshot_recheck.stdout | from_json) if result_snapshot_recheck.rc | default(1) == 0 else {} }}"
     _mine: "{{ _vm.snapshots | default([]) | selectattr('name', 'equalto', patch_snapshot.name) | list }}"
     quiet: true
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 - name: Note the snapshot re-check
   ansible.builtin.set_fact:
     patch_snapshot: "{{ patch_snapshot | combine({'rechecked': now(fmt='%H:%M:%S')}) }}"
-  when: patch_require_snapshot | bool
+  when: snap_require_snapshot | bool
 
 # tasks/e-update-dnf.yml (RHEL) or tasks/e-update-apt.yml (Ubuntu).
 - name: Install the updates ({{ patch_package_tool }})

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# 1-requirements.sh - PROCEDURE STEP 1 OF 7: check this machine.
+# 1-requirements.sh - PROCEDURE STEP 1: check this machine.
 #
 # Checks, and if you ask installs, what snap-patch-reboot-check needs on this
 # machine (the Ansible host: the machine you run the tool on).
@@ -28,10 +28,11 @@
 #                                      is next to it, it is verified.
 #   ./1-requirements.sh -h | --help
 #
-# Before every run, 7-run.sh (and 6-dry-run.sh) run this script with
-# --no-network --preflight: then it also runs the quick checks of steps 2-4
-# (checks/2a-vcenter-login.sh, 3a-ssh-key.sh, 4a-mail.sh), and leaves out
-# the procedure banner and the NEXT line.
+# Before every run, 4c-practice-patching.sh and 4d-patch-servers.sh run this
+# script with --no-network --preflight: then it also runs the quick checks
+# of the later steps (PROCEDURE_PREFLIGHT_CHECKS in lib/tool.sh: the SSH key,
+# mail, the vCenter login), and leaves out the procedure banner and the NEXT
+# line.
 #
 # Exit status: 0 = everything required is present, 1 = something is missing.
 
@@ -339,7 +340,7 @@ main() {
   needs_file="$(mktemp)"
   trap 'rm -f "${needs_file}"' EXIT
   echo
-  echo "snap-patch-reboot-check - requirements on" \
+  echo "${PROCEDURE_TOOL} - requirements on" \
     "$(hostname -f 2>/dev/null || hostname)"
   run_check 1a-system.sh
   (( fails > 0 )) && summary           # unsupported system: nothing else
@@ -357,9 +358,9 @@ main() {
     read_needs                          # again: what the download check found
   fi
   if [[ "${preflight}" == true ]]; then
-    run_check 2a-vcenter-login.sh
-    run_check 3a-ssh-key.sh
-    run_check 4a-mail.sh
+    for check in "${PROCEDURE_PREFLIGHT_CHECKS[@]}"; do
+      run_check "${check}"
+    done
   fi
   install_missing
   summary

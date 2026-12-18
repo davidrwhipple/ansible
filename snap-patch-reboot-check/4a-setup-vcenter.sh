@@ -1,10 +1,10 @@
 #!/bin/bash
 #
-# 2-setup-vcenter.sh - PROCEDURE STEP 2 OF 7: connect to vCenter.
+# 4a-setup-vcenter.sh - PROCEDURE STEP 4a: connect to vCenter.
 #
 # Sets up the vCenter login for snap-patch-reboot-check, step by step. Run it
 # once per user, on the machine you run the tool on. At the end it checks the
-# login with checks/2a-vcenter-login.sh.
+# login with checks/4a1-vcenter-login.sh.
 #
 # It asks for the vCenter address, username and password, fetches vCenter's
 # certificate and shows its fingerprint for you to confirm, logs in once to
@@ -19,7 +19,7 @@
 # "Virtual machine > Snapshot management > Create snapshot" on the VMs (see
 # usage.txt, VCENTER ACCOUNT).
 #
-# Usage: 2-setup-vcenter.sh [--insecure] [-h | --help]
+# Usage: 4a-setup-vcenter.sh [--insecure] [-h | --help]
 #
 #   --insecure   do NOT check vCenter's certificate (for a test lab whose
 #                certificate cannot be checked). The login then goes to
@@ -28,9 +28,9 @@
 #                back on: run this step again without --insecure.
 #
 # Environment (optional, the same as the tool uses):
-#   PATCH_GOVC_PROGRAM              govc program (default ~/bin/govc)
-#   PATCH_VCENTER_LOGIN_FILE        where to save the login
-#   PATCH_VCENTER_CERTIFICATE_FILE  where to save the certificate
+#   SNAP_GOVC_PROGRAM              govc program (default ~/bin/govc)
+#   SNAP_VCENTER_LOGIN_FILE        where to save the login
+#   SNAP_VCENTER_CERTIFICATE_FILE  where to save the certificate
 #
 # Exit status: 0 = saved and working, 1 = nothing saved.
 
@@ -42,10 +42,10 @@ readonly HERE
 # shellcheck source=lib/procedure.sh
 . "${HERE}/lib/procedure.sh"
 
-readonly GOVC="${PATCH_GOVC_PROGRAM:-${HOME}/bin/govc}"
+readonly GOVC="${SNAP_GOVC_PROGRAM:-${HOME}/bin/govc}"
 readonly CONFIG_FOLDER="${HOME}/.config/vcenter"
-readonly LOGIN_FILE="${PATCH_VCENTER_LOGIN_FILE:-${CONFIG_FOLDER}/govc.env}"
-readonly CA_FILE="${PATCH_VCENTER_CERTIFICATE_FILE:-\
+readonly LOGIN_FILE="${SNAP_VCENTER_LOGIN_FILE:-${CONFIG_FOLDER}/govc.env}"
+readonly CA_FILE="${SNAP_VCENTER_CERTIFICATE_FILE:-\
 ${CONFIG_FOLDER}/vcsa-ca.pem}"
 readonly TRIES=3          # wrong logins allowed before giving up
 
@@ -316,7 +316,7 @@ test_login() {
    printf '%s=%q\n' GOVC_URL "${address}" GOVC_USERNAME "${username}" \
      GOVC_PASSWORD "${password}" > "${work}/govc.env"
    if [[ "${insecure}" == true ]]; then
-     echo "# set by 2-setup-vcenter.sh --insecure: certificate NOT checked"
+     echo "# set by 4a-setup-vcenter.sh --insecure: certificate NOT checked"
      echo "GOVC_INSECURE=1"
    fi >> "${work}/govc.env")
   out="$(govc_new_login find / -type d 2>&1)" || {
@@ -344,8 +344,8 @@ show_datacenters() {
     # The one chosen in settings/settings.yml, if any (govc shows each as a
     # path from the top of vCenter, "/DC1"; the name alone works the same).
     local chosen
-    chosen="$(procedure_setting "${HERE}/input/inventory.ini" \
-      patch_vcenter_datacenter "")"
+    chosen="$(inventory="${HERE}/input/inventory.ini" \
+      procedure_setting snap_vcenter_datacenter "")"
     chosen="${chosen#/}"
     if [[ -n "${chosen}" ]] \
        && printf '%s\n' "${datacenters[@]#/}" | grep -qxF "${chosen}"; then
@@ -355,7 +355,7 @@ show_datacenters() {
     fi
     {
       if [[ -n "${chosen}" ]]; then
-        echo "The settings say  patch_vcenter_datacenter: \"${chosen}\""
+        echo "The settings say  snap_vcenter_datacenter: \"${chosen}\""
         echo "but this vCenter has no datacenter by that name."
       fi
       echo "This vCenter has ${#datacenters[@]} datacenters, and the tool cannot pick one."
@@ -406,7 +406,7 @@ main() {
   trap clean_up EXIT
 
   echo
-  procedure_banner 2 "connect to vCenter (2-setup-vcenter.sh)"
+  procedure_banner 4a "connect to vCenter (4a-setup-vcenter.sh)"
   echo
   echo " snap-patch-reboot-check - vCenter login setup"
   echo " The login will be saved in ${LOGIN_FILE}"
@@ -468,8 +468,8 @@ main() {
   echo
   echo " Done: the vCenter login works and is saved. Checking it once more:"
   echo
-  "${HERE}/checks/2a-vcenter-login.sh"
-  procedure_next 3 "" "your SSH key, and the list of your servers"
+  "${HERE}/checks/4a1-vcenter-login.sh"
+  procedure_next 4b "" "check every server: SSH, sudo, system, VM"
 }
 
 main "$@"

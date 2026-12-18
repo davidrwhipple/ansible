@@ -1,6 +1,8 @@
 #!/bin/bash
 #
-# 2-test-ssh.sh - PROCEDURE STEP 2 OF 4: test SSH to your servers.
+# 2-test-ssh.sh - PROCEDURE STEP 2: test SSH to your servers.
+# (The same file in all three tools: kernel-report, pkg-version-check,
+# snap-patch-reboot-check.)
 #
 # The tool logs in to the servers with an SSH key, never a password. This
 # script:
@@ -53,10 +55,9 @@ servers_listed() {
   [[ -n "$(procedure_servers "${inventory}")" ]] && return 0
   echo
   echo " No servers are listed yet in ${inventory}."
-  echo " Type their names, one per line:"
+  echo " Type their names, ${PROCEDURE_SERVERS_HOW}:"
   echo
-  echo "     app01.example.com"
-  echo "     db01.example.com"
+  printf '     %s\n' "${PROCEDURE_SERVERS_EXAMPLE[@]}"
   echo
   echo " In vi: press  i  to type; when done press  Esc  then type  :wq  and Enter."
   echo
@@ -82,7 +83,7 @@ main() {
   fi
   echo
   if "${HERE}/checks/2b-ssh-login.sh" --fix -i "${inventory}"; then
-    procedure_next 3 "" "email is optional: skip to step 4 if you do not want it"
+    procedure_next 3 "" "email is optional: skip to step 4a if you do not want it"
     exit 0
   fi
   echo

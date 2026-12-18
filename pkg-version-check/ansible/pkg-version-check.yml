@@ -10,11 +10,12 @@
 #                    copies, apt on Ubuntu); with pkg_refresh_metadata it
 #                    first refreshes the package lists (sudo)
 # then writes a TXT/HTML/PDF report into <run folder>/<date>-pkg-version-check/,
-# and emails it if pkg_email_to is set (lib/send-report.sh).
+# and emails it if pkg_email_to is set (by 4a-report-packages.sh;
+# lib/send-report.sh).
 #
 # A server that cannot be reached, or cannot answer, is shown in the report
 # as UNREACHABLE or FAILED; it never stops the others. Started by
-# 4-run.sh (see usage.txt), which sets pkg_packages.
+# 4a-report-packages.sh (see usage.txt), which sets pkg_packages.
 
 # ----------------------------------------------------------------------------
 - name: "pkg-version-check | set up the run"
@@ -32,7 +33,7 @@
           - pkg_email_to | default('') == '' or pkg_email_to is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$')
           - pkg_packages | reject('match', '^[A-Za-z0-9][A-Za-z0-9._+:~-]*$') | list | length == 0
         fail_msg: >-
-          Give one or more words to look for (letters, digits and . _ + : ~ -), e.g. ./4-run.sh java;
+          Give one or more words to look for (letters, digits and . _ + : ~ -), e.g. ./4a-report-packages.sh java;
           pkg_match must be contains or exact; pkg_email_to must be "" or an email address.
           Got: {{ pkg_packages | default([]) | to_json }}, {{ pkg_match | default('') }}, {{ pkg_email_to | default('') }}
         quiet: true
@@ -66,7 +67,7 @@
         fail_msg: >-
           The report folder {{ pkg_run.report_dir }} is inside {{ playbook_dir | dirname }}. Reports hold customer
           server details and must stay outside the tool's folder (it is copied between customers). Run from
-          another folder, or use 4-run.sh (it picks ~/pkg-version-check-reports).
+          another folder, or use 4a-report-packages.sh (it picks ~/pkg-version-check-reports).
         quiet: true
 
     - name: Create the report folder
@@ -219,13 +220,14 @@
               '--attach', pkg_report_file_prefix ~ '.html', '--attach', pkg_report_file_prefix ~ '.txt',
               '--eml', pkg_report_file_prefix ~ '.eml', '--sendmail', pkg_sendmail_program]
              + (['--attach', pkg_report_file_prefix ~ '.pdf'] if result_pdf.rc == 0 else [])
-             + (pkg_email_cc | map('regex_replace', '^', '--cc=') | list)
+             + ((((pkg_request | default({})).cc | default([])) + pkg_email_cc) | unique | map('regex_replace', '^', '--cc=') | list)
              + ([] if result_sendmail.stat.exists else ['--no-send']) }}
       vars:
         _subject: >-
           [pkg-version-check]{{ (' ' ~ pkg_customer_name | trim) if pkg_customer_name | default('') | trim else '' }}
           {{ pkg_packages | join(', ') }} on {{ pkg_servers | length }} server(s) {{ pkg_run.date }}:
           {% for s in pkg_status_order if pkg_counts[s] | int > 0 %}{{ pkg_counts[s] }} {{ s | lower }}{{ ', ' if not loop.last }}{% endfor %}
+          {{- (' - ticket ' ~ (pkg_request | default({})).ticket) if (pkg_request | default({})).ticket | default('') else '' }}
       register: result_email
       changed_when: true
       failed_when: false
@@ -251,13 +253,13 @@
           {% else %}   PDF: not made ({{ (result_pdf.stderr | default('') | trim).split('\n') | last }}); the text and HTML reports are complete.
           {% endif %}
           {% if pkg_email_to | default('') %}
-           Email:   {{ ('sent to ' ~ pkg_email_to ~ (' (cc ' ~ pkg_email_cc | join(', ') ~ ')' if pkg_email_cc else ''))
+           Email:   {{ ('sent to ' ~ pkg_email_to ~ (' (cc ' ~ ((((pkg_request | default({})).cc | default([])) + pkg_email_cc) | unique | join(', ')) ~ ')' if ((pkg_request | default({})).cc | default([])) + pkg_email_cc else ''))
                        if result_email.rc | default(1) == 0 and result_sendmail.stat.exists
                        else 'WARNING: NOT sent (' ~ ((result_email.stderr | default('') | trim) or (pkg_sendmail_program ~ ' not found')) ~ ')' }}
                     (a copy: {{ pkg_report_file_prefix }}.eml)
           {% endif %}
 
-    # The run script (4-run.sh / 7-run.sh) names a result file in RUN_RESULT_FILE
+    # The run script (4a-report-packages.sh) names a result file in RUN_RESULT_FILE
     # and exits with the number in it: no red "fatal" line for a junior to
     # worry about (the report already says which servers). Run by hand,
     # without the run script, the playbook fails here instead.

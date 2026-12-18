@@ -27,7 +27,7 @@ readonly SENDMAIL
 
 fails=0              # [MISS] / [FAIL] lines
 warnings=0           # [WARN] lines
-inventory="${TOOL_FOLDER}/input/inventory.ini"
+inventory="$(procedure_default_inventory)"   # -i FILE, else the setting
 
 # This system (see find_os).
 os_id=""
@@ -127,8 +127,9 @@ check_options() {
     done
     if [[ "${matched}" == false ]]; then
       case "$1" in
-        -i)
+        -i|--inventory)
           [[ -n "${2:-}" ]] || { echo "-i needs a file" >&2; exit 2; }
+          [[ -f "$2" ]] || { procedure_inventory_missing "$2"; exit 2; }
           inventory="$2"
           printf -v PROCEDURE_KEEP_I -- '-i %q' "$2"
           shift

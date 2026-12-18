@@ -22,6 +22,7 @@ readonly PROCEDURE_RUN_EXAMPLE_STEP="4a"
 readonly PROCEDURE_RUN_EXAMPLE="java"
 # The settings (settings/settings.yml) for email.
 readonly PROCEDURE_SENDMAIL_SETTING="pkg_sendmail_program"
+readonly PROCEDURE_INVENTORY_SETTING="pkg_inventory_file"
 readonly PROCEDURE_SEND_EMAIL_SETTING="pkg_send_email"
 # The quick checks of steps 2 and later that 1-requirements.sh --preflight
 # runs before every step-4 run (as well as step 1's).

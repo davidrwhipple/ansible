@@ -344,7 +344,7 @@ show_datacenters() {
     # The one chosen in settings/settings.yml, if any (govc shows each as a
     # path from the top of vCenter, "/DC1"; the name alone works the same).
     local chosen
-    chosen="$(inventory="${HERE}/input/inventory.ini" \
+    chosen="$(inventory="$(procedure_default_inventory)" \
       procedure_setting snap_vcenter_datacenter "")"
     chosen="${chosen#/}"
     if [[ -n "${chosen}" ]] \

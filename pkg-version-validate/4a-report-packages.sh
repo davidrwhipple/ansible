@@ -59,7 +59,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
 # shellcheck source=lib/procedure.sh
 . "${HERE}/lib/procedure.sh"   # also makes input/inventory.ini the first time
-readonly DEFAULT_INVENTORY="${HERE}/input/inventory.ini"
+DEFAULT_INVENTORY="$(procedure_default_inventory)"   # the setting, else input/
+readonly DEFAULT_INVENTORY
 readonly PKG_RE='^[A-Za-z0-9][A-Za-z0-9._+:~-]*$'
 readonly EMAIL_RE='^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$'
 printf -v LINE '%78s' ''
@@ -242,6 +243,7 @@ check_setup() {
     fi
   else
     miss "inventory" "file not found: ${inventory}"
+    procedure_inventory_missing "${inventory}"
   fi
   to="$(email_to)"
   if [[ -n "${to}" ]]; then

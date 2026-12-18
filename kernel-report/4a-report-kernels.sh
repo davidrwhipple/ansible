@@ -61,7 +61,7 @@ LINE="${LINE// /=}"
 readonly LINE
 
 # Settings from the command line (see parse_options).
-inventory="${HERE}/input/inventory.ini"
+inventory="$(procedure_default_inventory)"   # -i FILE, else the setting
 os=all            # all, rhel or ubuntu
 yes=false         # --yes: no questions
 limit=""
@@ -212,6 +212,7 @@ check_setup() {
     fi
   else
     miss "inventory" "file not found: ${inventory}"
+    procedure_inventory_missing "${inventory}"
   fi
   to="$(email_to)"
   if [[ -n "${to}" ]]; then

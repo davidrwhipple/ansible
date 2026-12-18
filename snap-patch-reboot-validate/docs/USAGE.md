@@ -168,9 +168,17 @@ $ ./2-test-ssh.sh
 It does three things, and asks before each:
   - No SSH key yet? It makes one. At the "passphrase" questions
     just press Enter (twice).
-  - No servers listed yet? It opens the list (input/inventory.ini) in
-    the vi editor. Type your servers' names, one per line, in the
-    order to patch them:
+  - No servers listed yet? It asks what you would like to do:
+        1  Open input/inventory.ini (in vi) and type the servers in
+        2  Show me how to set the list in settings/settings.yml:
+           it shows the line (snap_inventory_file) and the
+           command that opens the file there
+        3  I have a list (.ini) already: paste where it is. It
+           shows the servers in it, then asks whether to save it
+           in settings/settings.yml (then every step uses it, and
+           you never need -i)
+    For 1: it opens the list in the vi editor. Type your servers'
+    names, one per line, in the order to patch them:
 
         app01.example.com
         db01.example.com
@@ -190,12 +198,13 @@ You should see one  [ OK ] ... works  line per server.
 Added servers later? Do step 2 again: it only does what is
 missing.
 
-Another list of servers (not input/inventory.ini)? Give it with -i:
+Another list of servers, for one time only? Give it with -i:
 
 $ ./2-test-ssh.sh -i ~/lists/web-servers.ini
 
 The NEXT lines keep it for you: they say  -i ~/lists/web-servers.ini
-for step 3 and step 4 too. (Without -i, every step uses
+for step 3 and step 4 too. (Without -i, every step uses the list
+set in settings/settings.yml, snap_inventory_file; "" there means
 input/inventory.ini.)
 ```
 
@@ -532,7 +541,8 @@ Still stuck? The .log file next to the report has every detail.
 2-test-ssh.sh and 3-test-email.sh [options]
 
 ```text
--i FILE        the list of servers (default: input/inventory.ini)
+-i FILE        the list of servers (default: snap_inventory_file,
+               else input/inventory.ini)
 -h             help
 ```
 
@@ -541,7 +551,8 @@ optional; give both the same ones):
 
 ```text
 --dry-run, -n        practice run (that is what 4c-practice-patching.sh does)
--i FILE              the list of servers (default: input/inventory.ini)
+-i FILE              the list of servers (default:
+                     snap_inventory_file, else input/inventory.ini)
 -l NAME,NAME         only these servers
 --email ADDRESS      email the report there (default: the address
                      the email test saved, input/email.txt)

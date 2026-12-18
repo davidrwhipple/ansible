@@ -70,7 +70,8 @@ On top: the step scripts, `README.md` and `usage.txt` (the guide).
 What you edit is in two folders:
 
 - `input/`: what each run works on.
-  - `inventory.ini`: your servers
+  - `inventory.ini`: your servers (or your own list: set `kernel_inventory_file`
+    in `settings/settings.yml`; step 2 can do it for you)
   - `request.json`: optional: a ticket (on the report), and who gets a
     copy of the email (cc)
   - `email.txt`: the address that passed the email test (made by step 3)

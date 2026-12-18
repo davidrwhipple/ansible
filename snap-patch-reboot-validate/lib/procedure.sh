@@ -196,6 +196,81 @@ for v in (value if isinstance(value, list) else [value]):
 PY
 }
 
+#######################################
+# The list of servers to use when no -i FILE is given: the
+# <tool>_inventory_file setting (settings/settings.yml), else
+# input/inventory.ini. ~ is your home folder; a path that does not start
+# with / is in the tool's folder.
+# Outputs:
+#   The file's path to STDOUT.
+#######################################
+procedure_default_inventory() {
+  local folder="${PROCEDURE_ANSIBLE%/ansible}"
+  local file
+  file="$(sed -n "s/^${PROCEDURE_INVENTORY_SETTING}:[[:space:]]*[\"']\{0,1\}\([^\"'#]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}$/\1/p" \
+    "${folder}/settings/settings.yml" 2>/dev/null | head -1 | sed 's/[[:space:]]*$//')"
+  file="${file/#\~/${HOME}}"
+  [[ -n "${file}" ]] || file="input/inventory.ini"
+  [[ "${file}" == /* ]] || file="${folder}/${file}"
+  printf '%s' "${file}"
+}
+
+#######################################
+# The line of settings/settings.yml that holds the list-of-servers setting.
+# Outputs:
+#   The line number (1 if not found) to STDOUT.
+#######################################
+procedure_inventory_setting_line() {
+  local line
+  line="$(grep -n "^${PROCEDURE_INVENTORY_SETTING}:" \
+    "${PROCEDURE_ANSIBLE%/ansible}/settings/settings.yml" 2>/dev/null | head -1 | cut -d: -f1)"
+  printf '%s' "${line:-1}"
+}
+
+#######################################
+# Saves a list of servers as the one every step uses (the setting in
+# settings/settings.yml).
+# Arguments:
+#   The file (a full path).
+# Returns:
+#   0 if saved.
+#######################################
+procedure_save_inventory_setting() {
+  local settings="${PROCEDURE_ANSIBLE%/ansible}/settings/settings.yml"
+  local value="${1/#${HOME}\//\~/}"
+  grep -q "^${PROCEDURE_INVENTORY_SETTING}:" "${settings}" || return 1
+  VALUE="${value}" NAME="${PROCEDURE_INVENTORY_SETTING}" python3 - "${settings}" <<'PY'
+import os, re, sys
+path = sys.argv[1]
+text = open(path).read()
+line = '%s: "%s"' % (os.environ["NAME"], os.environ["VALUE"].replace('"', '\\"'))
+text = re.sub(r"(?m)^%s:.*$" % re.escape(os.environ["NAME"]), lambda m: line, text, count=1)
+open(path, "w").write(text)
+PY
+}
+
+#######################################
+# Says that a list of servers (an inventory file) was not found, and the
+# input/ file of that name if there is one ("-i other.ini" typed in the
+# tool's folder, for input/other.ini).
+# Arguments:
+#   The file as given.
+# Outputs:
+#   The lines to STDERR.
+#######################################
+procedure_inventory_missing() {
+  local given="$1"
+  local folder="${PROCEDURE_ANSIBLE%/ansible}"
+  echo "The list of servers was not found: ${given}" >&2
+  [[ "${given}" == /* ]] || echo "  (looked for: $(pwd)/${given})" >&2
+  if [[ "${given}" != */* && -f "${folder}/input/${given}" ]]; then
+    echo "  Did you mean:   -i input/${given}" >&2
+  else
+    echo "  Type the full path of the file, e.g.  -i ~/lists/servers.ini" >&2
+    echo "  (or leave -i out to use input/inventory.ini)" >&2
+  fi
+}
+
 # Result lines, lined up like 1-requirements.sh.
 procedure_ok()   { printf '  [ OK ]  %-22s %s\n' "$1" "${*:2}"; }
 procedure_fail() { printf '  [FAIL]  %-22s %s\n' "$1" "${*:2}"; }

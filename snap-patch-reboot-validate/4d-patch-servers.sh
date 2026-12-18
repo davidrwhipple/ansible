@@ -57,7 +57,7 @@ DASH="${LINE//=/-}"
 readonly LINE DASH
 
 # Settings from the command line (see parse_options).
-inventory="${HERE}/input/inventory.ini"
+inventory="$(procedure_default_inventory)"   # -i FILE, else the setting
 request="${HERE}/input/request.json"
 limit=""
 dry_run=false
@@ -184,7 +184,10 @@ from_request() {
 # Checks the files and tools, and that only one run is going at a time.
 #######################################
 check_setup() {
-  [[ -f "${inventory}" ]] || die "inventory file not found: ${inventory}"
+  if [[ ! -f "${inventory}" ]]; then
+    procedure_inventory_missing "${inventory}"
+    die "the run cannot start (no list of servers)"
+  fi
   inventory="$(realpath -e "${inventory}")"
   if [[ -e "${request}" ]]; then
     request="$(realpath -e "${request}")"

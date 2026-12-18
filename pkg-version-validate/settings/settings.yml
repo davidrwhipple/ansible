@@ -18,6 +18,12 @@
 #  REPORT
 # ==========================================================================
 
+# The list of servers (an Ansible inventory file) every step uses, unless
+# you give -i FILE. "" = input/inventory.ini in this tool's folder. Or the
+# path of your own list, e.g. "~/lists/servers.ini" (step 2 can set it for
+# you). Keep it "" in git.
+pkg_inventory_file: ""
+
 # The customer (organization) the servers belong to, e.g. "Acme Corp".
 # Shown as "Prepared for" at the top of the report and in its header and
 # footer. "" = not shown.

@@ -119,7 +119,8 @@ Any [MISS] lines? Then type:
 
 $ ./1-requirements.sh --install
 
-It shows what it will install and asks first: type  y  and Enter.
+It first checks it can download (this can take up to 2 minutes),
+then shows what it will install and asks first: type  y  and Enter.
 It uses sudo, so it may ask for YOUR password.
 
 You should see:  All requirements present.

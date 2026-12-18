@@ -138,7 +138,8 @@ It is normal to see [MISS] lines the first time. Then type:
 
 $ ./1-requirements.sh --install
 
-It shows what it will install and asks first: type  y  and Enter.
+It first checks it can download (this can take up to 3 minutes),
+then shows what it will install and asks first: type  y  and Enter.
 It uses sudo, so it may ask for YOUR password. govc (the program
 that talks to vCenter) is downloaded into ~/bin/govc.
 

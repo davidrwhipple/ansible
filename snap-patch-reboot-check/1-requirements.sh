@@ -8,7 +8,8 @@
 # alone):
 #   checks/1a-system.sh     is this machine's system supported?
 #   checks/1b-software.sh   is the software installed? (ansible, jq, govc...)
-#   checks/1c-network.sh    can it download? (slow; skipped with --no-network)
+#   checks/1c-network.sh    can it download? (slow, up to 3 minutes: only
+#                           with --install, when something is missing)
 #
 # Usage:
 #   ./1-requirements.sh                check; lists what is missing
@@ -16,7 +17,7 @@
 #                                      (asks first; uses sudo dnf or sudo
 #                                      apt-get; govc is downloaded to ~/bin)
 #   ./1-requirements.sh --install --yes   the same, without asking
-#   ./1-requirements.sh --no-network   skip the slow download check
+#   ./1-requirements.sh --no-network   with --install: skip the download check
 #   ./1-requirements.sh --govc FILE    no internet here: install govc from a
 #                                      file copied in by hand, then check.
 #                                      FILE = govc_Linux_x86_64.tar.gz (or
@@ -47,7 +48,7 @@ original_options=("$@")
 # Options.
 install=false        # --install given?
 yes=false            # --yes given (do not ask)?
-network=true         # false with --no-network (skip checks/1c-network.sh)
+network=true         # false with --no-network (never run checks/1c-network.sh)
 preflight=false      # --preflight: before a run (see the header)
 govc_file=""         # --govc FILE: install govc from this file
 
@@ -348,16 +349,18 @@ main() {
     install_govc_from_file "${govc_file}" || echo "  govc was not installed"
   fi
   run_check 1b-software.sh
-  # --install always checks the network: the installs depend on it
-  if [[ "${network}" == true || "${install}" == true ]]; then
+  read_needs
+  # The download check is slow (dnf / apt fetch every package list, up to
+  # 3 minutes): only when something is about to be installed.
+  if [[ "${install}" == true && "${network}" == true ]] && { (( ${#missing_packages[@]} > 0 )) || [[ "${need_govc:-false}" == true ]]; }; then
     run_check 1c-network.sh
+    read_needs                          # again: what the download check found
   fi
   if [[ "${preflight}" == true ]]; then
     run_check 2a-vcenter-login.sh
     run_check 3a-ssh-key.sh
     run_check 4a-mail.sh
   fi
-  read_needs
   install_missing
   summary
 }

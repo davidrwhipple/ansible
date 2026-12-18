@@ -8,7 +8,8 @@
 # alone):
 #   checks/1a-system.sh     is this machine's system supported?
 #   checks/1b-software.sh   is the software installed? (ansible, python3...)
-#   checks/1c-network.sh    can it download? (slow; skipped with --no-network)
+#   checks/1c-network.sh    can it download? (slow, up to 2 minutes: only
+#                           with --install, when something is missing)
 #
 # Usage:
 #   ./1-requirements.sh                check; lists what is missing
@@ -16,7 +17,7 @@
 #                                      (asks first; uses sudo dnf or sudo
 #                                      apt-get)
 #   ./1-requirements.sh --install --yes   the same, without asking
-#   ./1-requirements.sh --no-network   skip the slow download check
+#   ./1-requirements.sh --no-network   with --install: skip the download check
 #   ./1-requirements.sh -h | --help
 #
 # Before every run, 4-run.sh runs this script with --no-network --preflight:
@@ -37,7 +38,7 @@ original_options=("$@")
 # Options.
 install=false        # --install given?
 yes=false            # --yes given (do not ask)?
-network=true         # false with --no-network (skip checks/1c-network.sh)
+network=true         # false with --no-network (never run checks/1c-network.sh)
 preflight=false      # --preflight: before a run (see the header)
 
 # What the checks found (from the checks' CHECK_NEEDS file).
@@ -199,11 +200,13 @@ main() {
   (( fails > 0 )) && summary           # unsupported system: nothing else
   find_os
   run_check 1b-software.sh
-  # --install always checks the network: the installs depend on it
-  if [[ "${network}" == true || "${install}" == true ]]; then
-    run_check 1c-network.sh
-  fi
   read_needs
+  # The download check is slow (dnf / apt fetch every package list, up to
+  # 2 minutes): only when something is about to be installed.
+  if [[ "${install}" == true && "${network}" == true ]] && { (( ${#missing_packages[@]} > 0 )); }; then
+    run_check 1c-network.sh
+    read_needs                          # again: what the download check found
+  fi
   install_missing
   summary
 }

@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # checks-lib.sh - shared by the scripts in checks/ (sourced, not run).
-# The same file in all three tools (kernel-report, pkg-version-check,
-# snap-patch-reboot-check). A tool's own checks helpers, if it has any, are
+# The same file in all three tools (kernel-report, pkg-version-validate,
+# snap-patch-reboot-validate). A tool's own checks helpers, if it has any, are
 # in lib/tool-checks.sh (read at the end).
 #
 # Every check prints result lines and exits:
@@ -179,7 +179,7 @@ check_done() {
   exit $?
 }
 
-# The tool's own checks helpers, if any (snap-patch-reboot-check: vCenter).
+# The tool's own checks helpers, if any (snap-patch-reboot-validate: vCenter).
 if [[ -r "${TOOL_FOLDER}/lib/tool-checks.sh" ]]; then
   # shellcheck source=/dev/null
   . "${TOOL_FOLDER}/lib/tool-checks.sh"

@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # procedure.sh - shared by the numbered step scripts (sourced, not run).
-# The SAME file in kernel-report, pkg-version-check and
-# snap-patch-reboot-check: what differs per tool (its name, its steps, its
+# The SAME file in kernel-report, pkg-version-validate and
+# snap-patch-reboot-validate: what differs per tool (its name, its steps, its
 # settings) is in lib/tool.sh, read first.
 #
 # Every tool has the same procedure:
@@ -174,7 +174,7 @@ procedure_email_row() {
 }
 
 #######################################
-# One value from a request file (input/request.json: ticket, reason, cc),
+# One value from a request file (input/request.json: ticket, cc),
 # unless it is a CHANGE-ME placeholder. A list (cc) comes out one per line.
 # Arguments:
 #   The request file ("" = none), and the value's name.

@@ -24,7 +24,7 @@
 #   -o, --reports DIR      where to put the <date>-kernel-report folder
 #                          (default: current folder; never inside this
 #                          tool's folder)
-#   -r, --request FILE     optional: ticket, reason, cc
+#   -r, --request FILE     optional: ticket, cc
 #                          (default: input/request.json in this folder,
 #                          if present)
 #       --email ADDR       email the report (PDF, HTML, text) to ADDR
@@ -69,7 +69,6 @@ email=""          # --email; "" = the address step 3 tested
 no_email=false
 request=""        # -r FILE; "" = input/request.json, if present
 ticket=""
-reason=""
 cc=()
 report_base=""
 extra=()
@@ -142,8 +141,8 @@ email_to() {
 }
 
 #######################################
-# The request file's details (input/request.json, or -r FILE): ticket,
-# reason and cc. Checks the cc addresses.
+# The request file's details (input/request.json, or -r FILE): ticket
+# and cc. Checks the cc addresses.
 #######################################
 read_request() {
   local address
@@ -153,7 +152,6 @@ read_request() {
   python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "${request}" 2>/dev/null \
     || die "${request} is not valid JSON (see input/request.example.json)"
   ticket="$(procedure_request_value "${request}" ticket)"
-  reason="$(procedure_request_value "${request}" reason)"
   mapfile -t cc < <(procedure_request_value "${request}" cc)
   for address in "${cc[@]}"; do
     [[ "${address}" =~ ${EMAIL_RE} ]] \
@@ -292,7 +290,6 @@ show_summary() {
   printf ' %-40s%37s\n' "KERNEL REPORT" "(read-only, no sudo)"
   echo "${LINE}"
   row "Ticket" "${ticket:-none}"
-  row "Reason" "${reason:-none}"
   case "${os}" in
     rhel)   row "Systems" "RHEL only (each server's OS is checked first)" ;;
     ubuntu) row "Systems" "Ubuntu only (each server's OS is checked first)" ;;
@@ -326,10 +323,10 @@ import json, sys
 print(json.dumps({"kernel_report_folder": sys.argv[1], "kernel_report_stamp": sys.argv[2],
                   "kernel_report_log": sys.argv[3], "kernel_email_to": sys.argv[4],
                   "kernel_report_os": sys.argv[5],
-                  "kernel_request": {"ticket": sys.argv[6], "reason": sys.argv[7],
+                  "kernel_request": {"ticket": sys.argv[6],
                                      "cc": sys.stdin.read().split()}}))' \
     "${report_dir}" "${stamp}" "${ANSIBLE_LOG_PATH}" "$(email_to)" "${os}" \
-    "${ticket}" "${reason}")" \
+    "${ticket}")" \
     || die "could not start (python3)"
   arguments=(-i "${inventory}" -e "${settings}")
   # The report is written on this machine ("localhost"): keep it in the limit.

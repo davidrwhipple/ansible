@@ -1,0 +1,120 @@
+---
+# Part 5, Ubuntu: "apt-get full-upgrade", then read what apt and dpkg did.
+# Fills in patch_updates with the same fields as tasks/5-update-dnf.yml:
+# pre (state before), changed, transaction, history_id, return_code, history,
+# upgraded, installed, removed, log_problems, log_notes, log_name.
+
+# Saved so that afterwards only what THIS update added to the logs is read:
+#   history_marker = number of entries in /var/log/apt/history.log
+#   log_lines      = number of lines in /var/log/dpkg.log
+- name: Record the state before the update
+  ansible.builtin.shell: |
+    entries=$(awk '/^Start-Date:/ {n++} END {print n+0}' /var/log/apt/history.log 2>/dev/null)
+    lines=$(wc -l < /var/log/dpkg.log 2>/dev/null)
+    printf '{"boot_id":"%s","kernel":"%s","history_marker":"%s","log_lines":"%s"}\n' \
+      "$(cat /proc/sys/kernel/random/boot_id)" "$(uname -r)" "${entries:-0}" "${lines:-0}"
+  become: true
+  changed_when: false
+  register: result_state_before
+
+- name: Keep the state before the update
+  ansible.builtin.set_fact:
+    patch_updates: "{{ patch_updates | combine({'pre': result_state_before.stdout | from_json}) }}"
+
+# Packages in snap_packages_to_skip are put "on hold" (apt will not touch
+# them) just for this update, and released again afterwards - but only the
+# ones this run held, not ones someone had already put on hold.
+- name: List packages already on hold
+  ansible.builtin.command: apt-mark showhold
+  changed_when: false
+  register: result_already_held
+  when: snap_packages_to_skip | length > 0
+
+- name: Update, with the skipped packages on hold
+  block:
+    - name: Hold the packages to skip
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop: "{{ snap_packages_to_skip | difference(result_already_held.stdout_lines | default([])) }}"
+      become: true
+
+    # upgrade: dist is "apt-get dist-upgrade", the same as full-upgrade.
+    # force-confdef,force-confold: never ask about changed config files; keep
+    # the version on the server (the package's new one is saved as .dpkg-dist).
+    # NEEDRESTART_SUSPEND: stop Ubuntu's "restart services?" helper from asking;
+    # the server is rebooted in part 6 anyway.
+    - name: Run apt-get full-upgrade (can take a while)
+      ansible.builtin.apt:
+        upgrade: dist
+        update_cache: true
+        dpkg_options: force-confdef,force-confold
+        lock_timeout: "{{ snap_apt_lock_wait_seconds | int }}"
+      environment:
+        NEEDRESTART_SUSPEND: "1"
+      become: true
+      async: "{{ snap_update_timeout_seconds | int }}"
+      poll: 15
+      register: result_apt_update
+
+  always:
+    - name: Release the packages this run put on hold
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: install
+      loop: "{{ snap_packages_to_skip | difference(result_already_held.stdout_lines | default([])) }}"
+      become: true
+
+# Three sections, read below:
+#   HISTORY  the apt history entries added by this update
+#   DPKG     the dpkg.log lines added by this update (one per package action)
+#   AUDIT    "dpkg --audit": prints nothing unless packages are half-installed
+- name: Read what the update did
+  ansible.builtin.shell: |
+    echo "### HISTORY"
+    awk -v skip={{ patch_updates.pre.history_marker | int }} '/^Start-Date:/ {n++} n > skip' /var/log/apt/history.log 2>/dev/null
+    echo "### DPKG"
+    tail -n +{{ patch_updates.pre.log_lines | int + 1 }} /var/log/dpkg.log 2>/dev/null
+    echo "### AUDIT"
+    dpkg --audit 2>&1
+  environment:
+    LC_ALL: C
+  become: true
+  changed_when: false
+  failed_when: false
+  register: result_apt_logs
+
+# dpkg.log action lines look like:  DATE TIME ACTION PACKAGE OLD-VERSION NEW-VERSION
+# with ACTION = install (new package), upgrade, remove or purge.
+# Config files: "DATE TIME conffile /etc/FILE keep" = the server's version kept.
+- name: Judge the update
+  ansible.builtin.set_fact:
+    patch_updates: >-
+      {{ patch_updates | combine({
+           'changed': result_apt_update.changed | default(false),
+           'transaction': (_actions | length) > 0,
+           'history_id': (_history | select('match', '^Start-Date:') | first | default('') | regex_replace('^Start-Date:\s*', '') | regex_replace('\s+', ' ')) or 'none',
+           'return_code': 'Success' if not _problems else 'Failed',
+           'history': _actions | map('regex_replace', '^\S+ \S+ (\S+) (\S+) (\S+) (\S+)$', '  \1 \2  \3 -> \4') | list,
+           'upgraded': _actions | select('match', '^\S+ \S+ upgrade ') | list | length,
+           'installed': _actions | select('match', '^\S+ \S+ install ') | list | length,
+           'removed': _actions | select('match', '^\S+ \S+ (remove|purge) ') | list | length,
+           'log_problems': _problems,
+           'log_notes': _dpkg | select('match', '^\S+ \S+ conffile \S+ keep$')
+                        | map('regex_replace', '^\S+ \S+ conffile (\S+) keep$', '\1 kept as it was; the new version is \1.dpkg-dist')
+                        | list,
+           'log_name': 'apt history.log / dpkg.log'}) }}
+  vars:
+    _text: "{{ result_apt_logs.stdout | default('') }}"
+    _history: >-
+      {{ (_text | regex_search('(?s)### HISTORY\n(.*?)### DPKG', '\1') | default([''], true) | first).splitlines() }}
+    _dpkg: >-
+      {{ (_text | regex_search('(?s)### DPKG\n(.*?)### AUDIT', '\1') | default([''], true) | first).splitlines() }}
+    _audit: >-
+      {{ (_text | regex_search('(?s)### AUDIT\n(.*)$', '\1') | default([''], true) | first).splitlines() | select | list }}
+    _actions: >-
+      {{ _dpkg | select('match', '^\S+ \S+ (install|upgrade|remove|purge) ') | list }}
+    # Problems: "Error:" lines in apt's history, or packages left half-installed.
+    _problems: >-
+      {{ (_history | select('match', '^Error:') | list)
+         + (['dpkg --audit: ' ~ (_audit | join(' / '))] if _audit else []) }}

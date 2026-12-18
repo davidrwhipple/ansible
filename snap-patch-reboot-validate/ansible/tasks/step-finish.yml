@@ -1,0 +1,23 @@
+---
+# End of a step: attach the warnings that THIS step raised to it, so each step
+# in the report shows only its own findings (a warning from part 6 no longer
+# makes part 7 look like it found something).
+#
+#   step_name            the step that just finished (preflight ... validate)
+#   patch_warnings_mark  how many warnings existed when this step started
+#
+# A step that ended "ok" but raised warnings is shown as "warning".
+- name: Attach this step's warnings to it
+  vars:
+    _mine: "{{ patch_warnings[patch_warnings_mark | default(0) | int:] }}"
+    _step: "{{ patch_steps[step_name] | default({}) }}"
+  ansible.builtin.set_fact:
+    patch_steps: >-
+      {{ patch_steps | combine({step_name: _step | combine({
+           'warnings': _mine,
+           'status': 'warning' if (_mine and _step.status | default('') == 'ok') else _step.status | default('not run')})}) }}
+  when: step_name in patch_steps
+
+- name: Remember where the next step's warnings start
+  ansible.builtin.set_fact:
+    patch_warnings_mark: "{{ patch_warnings | length }}"

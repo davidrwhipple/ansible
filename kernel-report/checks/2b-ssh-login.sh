@@ -7,7 +7,7 @@
 # there (ssh-copy-id: asks that server's password once, and the first time
 # asks you to accept the server's "host key": type  yes).
 #
-# Run by 2-test-ssh.sh (with --fix), and in snap-patch-reboot-check also by
+# Run by 2-test-ssh.sh (with --fix), and in snap-patch-reboot-validate also by
 # 4b-check-servers.sh; you can also run it alone:
 #   checks/2b-ssh-login.sh [--fix] [-i INVENTORY]
 

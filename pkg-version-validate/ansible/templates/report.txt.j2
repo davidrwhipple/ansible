@@ -1,0 +1,134 @@
+{#- Text report. Plain ASCII, lines <= 110 characters.
+    The HTML and PDF reports have the same sections, in the same order, with
+    the same labels:
+      Run Summary, Package Summary, then per server (pkg_report_details):
+      numbered sections (Server Details, Package Versions, Errors, Notes).
+    Layout: a section title is underlined with dashes; every "Label:" starts
+    at column 2 and every value at column 33 (row macro); every table is
+    indented 2; list items start with "- ". -#}
+{%- set rule = '=' * 110 -%}
+{%- set customer = pkg_customer_name | default('') | trim -%}
+{%- set rank = {'FAILED': 0, 'UNREACHABLE': 0, 'UPDATE AVAILABLE': 1, 'NOT IN REPOS': 2, 'UP TO DATE': 3,
+                'NOT INSTALLED': 4, 'NOT FOUND': 5} -%}
+{%- macro wrap(text, indent) -%}
+{{ text | string | wordwrap(108 - indent, break_long_words=true) | indent(indent) }}
+{%- endmacro -%}
+{#- "  Label:                  value" - the value at column 33; a value that is
+    a list gets one item per line, all at column 33 -#}
+{%- macro row(label, value) -%}
+{{ '  %-31s' | format(label ~ ':') }}{{ wrap(value | join('\n') if value is not string and value is iterable else value, 33) }}
+{%- endmacro -%}
+{%- macro section(title) %}
+
+{{ title }}
+{{ '-' * (title | length) }}
+{%- endmacro -%}
+{%- macro numbered(n, title) -%}
+{%- set n.i = n.i + 1 -%}{{ section(n.i ~ '. ' ~ title) }}
+{%- endmacro -%}
+{%- macro note(text) -%}
+{{ '  Note: ' ~ text }}
+{%- endmacro -%}
+{#- the worst status of a server's rows: shown in its heading -#}
+{#- the heading of one word's group on a server page, e.g.
+    "python: 97 packages found, all up to date", or
+    "python: 97 packages found, 2 with an update available" -#}
+{%- macro group_label(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{%- set state = (g.updates ~ ' with an update available') if g.updates | default(0) > 0
+                 else ('all up to date' if g.found | default(0) > 1 else 'up to date') if g.up_to_date | default(0) == g.found | default(0)
+                 else (g.up_to_date | default(0) ~ ' up to date, ' ~ (g.found - g.up_to_date) ~ ' not in the repositories') -%}
+{{ w }}: {{ (g.found ~ ' package' ~ ('' if g.found == 1 else 's') ~ ' found, ' ~ state)
+           if g.found | default(0) > 0 else ('not checked (' ~ g.status | default('-') | lower ~ ')' if g.status | default('') in ['UNREACHABLE', 'FAILED'] else 'nothing installed') }}
+{%- endmacro -%}
+{%- macro worst(rows) -%}
+{%- set w = namespace(s='-', r=99) -%}
+{%- for r in rows %}{% if rank[r.status] | default(9) < w.r %}{% set w.s = r.status %}{% set w.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
+{{ w.s }}
+{%- endmacro -%}
+{{ rule }}
+PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
+{{ rule }}
+{{ section('Run Summary') }}
+{% if customer %}
+{{ row('Prepared for', customer) }}
+{% endif %}
+{{ row('Date', pkg_run.started[:10]) }}
+{{ row('Started', pkg_run.started[11:]) }}
+{{ row('Finished', pkg_finished_at[11:] if pkg_finished_at[:10] == pkg_run.started[:10] else pkg_finished_at) }}
+{{ row('Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')) }}
+{% if (pkg_request | default({})).ticket | default('') %}{{ row('Ticket', (pkg_request | default({})).ticket) }}
+{% endif %}{{ row('Search', pkg_run.search) }}
+{{ row('Servers', pkg_servers | length) }}
+{{ row('Performed by', pkg_run.user) }}
+{{ row('Ansible host', pkg_run.controller) }}
+{%- set acc = namespace(items=[]) %}
+{%- for s in pkg_status_order %}{% set acc.items = acc.items + ['%3d %s' | format(pkg_counts[s] | int, s)] %}{% endfor %}
+
+{{ row('Result', [pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' (servers x words searched)'] + acc.items) }}
+{{ row('Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
+{{ section('Package Summary') }}
+{# one line per server and word; every package found is on the server's page #}
+{% set fmt = '%-28s %-16s %6s   %-22s %s' %}
+  {{ fmt | format('Server', 'Search', 'Found', 'Latest available', 'Status') }}
+  {{ fmt | format('-' * 28, '-' * 16, '-' * 6, '-' * 22, '-' * 16) }}
+{% for g in pkg_summary.groups %}
+  {{ fmt | format(g.server | truncate(28, true, '', 0), g.match | truncate(16, true, '', 0), g.found, g.latest, g.status) }}
+{% endfor %}
+
+{{ note('Found = installed packages ' ~ ('whose name contains the word.' if pkg_match == 'contains' else 'with that exact name.')) }}
+{{ note('Update available (N) = N of them have a newer version (listed under Updates Available).') }}
+{{ note('N/A - Not installed = nothing installed matches, so there is no version to compare.') }}
+{{ note('Every package found, with its versions, is on its server\'s page' ~ (' below.' if pkg_report_details | bool else ' (pkg_report_details: true).')) }}
+{% if pkg_summary.updates %}
+{{ section('Updates Available') }}
+  {{ '%-28s %-30s %s' | format('Server', 'Package', 'Installed  ->  Latest available') }}
+  {{ '%-28s %-30s %s' | format('-' * 28, '-' * 30, '-' * 48) }}
+{% for u in pkg_summary.updates %}
+  {{ '%-28s %-30s %s' | format(u.server | truncate(28, true, '', 0), u.package | truncate(30, true, '', 0), u.installed | replace(' more)', ')') ~ '  ->  ' ~ u.latest) }}
+{% endfor %}
+{% endif %}
+{% if pkg_report_details | bool %}
+{#- each server ends with \f (form feed): it starts a new page when printed #}
+{% for h in pkg_servers %}
+{% set hv = hostvars[h] %}
+{%- set n = namespace(i=0) %}
+{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ h %}
+{{ '\f' }}
+{{ rule }}
+{{ heading }}{{ '%*s' | format(110 - (heading | length), worst(hv.pkg_rows | default([]))) }}
+{{ rule }}
+{{ numbered(n, 'Server Details') }}
+{{ row('Operating system', hv.pkg_os_name | default('-')) }}
+{{ row('Address', hv.ansible_host | default(h)) }}
+{{ row('Package tool', hv.pkg_tool | default('-') or '-') }}
+{{ numbered(n, 'Package Versions') }}
+{% for w in pkg_packages %}
+{% set head = '  ---- ' ~ group_label(h, w) ~ ' ' %}
+
+{{ head }}{{ '-' * (108 - head | length) }}
+{% for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) %}
+
+{{ row('Package', r.package) }}
+{{ row('Status', r.status) }}
+{{ row('Installed', r.installed | map(attribute='version') | zip(r.installed | map(attribute='arch')) | map('join', '  ') | list or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed')) }}
+{{ row('Latest available', 'N/A - Not installed' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | list or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found in the repositories'))) }}
+{% for e in r.errors %}{{ row('Error', e) }}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% if hv.pkg_server_errors | default([]) %}
+{{ numbered(n, 'Errors') }}
+{% for e in hv.pkg_server_errors %}  - {{ wrap(e, 4) }}
+{% endfor %}
+{% endif %}
+{% if hv.pkg_notes | default([]) %}
+{{ numbered(n, 'Notes') }}
+{% for e in hv.pkg_notes %}  - {{ wrap(e, 4) }}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{{ '-' * 110 }}
+Generated by pkg-version-validate.yml - run {{ pkg_run.stamp }}{{ (' - ' ~ customer) if customer else '' }}

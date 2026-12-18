@@ -1,0 +1,98 @@
+---
+# Part 4 - take a snapshot of the VM (no memory state) and check it is there.
+- name: Start part 4
+  ansible.builtin.set_fact:
+    patch_current_step: snapshot
+    patch_snapshot_ready: true
+
+- name: Check there is datastore room for the snapshot
+  ansible.builtin.set_fact:
+    patch_snapshot_space_check: "{{ lookup('ansible.builtin.template', patch_templates_folder ~ '/eval-budget.j2') | from_json }}"
+
+- name: Stop if there is not enough datastore space
+  ansible.builtin.assert:
+    that: patch_snapshot_space_check.fits
+    fail_msg: >-
+      Not enough free space for the snapshot of {{ patch_vm.name }}: it needs ~{{ patch_snapshot.required_gb }}G free
+      (snap_snapshot_min_free_gb / snap_snapshot_reserve_percent) on {{ patch_snapshot_space_check.short | join(', ') }}.
+    quiet: true
+  when: snap_require_snapshot | bool
+
+- name: Take the snapshot
+  ansible.builtin.command:
+    argv:
+      - "{{ patch_files_folder }}/vc.sh"
+      - snapshot
+      - "{{ patch_vm.name }}"
+      - "{{ patch_snapshot.name }}"
+      - "{{ patch_snapshot.description }}"
+      - "{{ snap_snapshot_quiesce | bool | string | lower }}"
+  environment: "{{ patch_vcenter_settings }}"
+  delegate_to: localhost
+  become: false
+  register: result_snapshot_create
+  failed_when: false
+  when: not patch_run.dry_run | bool and patch_snapshot_space_check.fits
+
+- name: Read the VM's snapshots again
+  ansible.builtin.command:
+    argv: ["{{ patch_files_folder }}/vc.sh", vminfo, "{{ patch_vm.name }}"]
+  environment: "{{ patch_vcenter_settings }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  register: result_snapshots_after
+  when: result_snapshot_create is not skipped
+
+- name: Judge the snapshot
+  ansible.builtin.set_fact:
+    patch_snapshot: >-
+      {{ patch_snapshot | combine({
+           'status': ('dry-run' if patch_run.dry_run | bool else 'skipped' if not patch_snapshot_space_check.fits
+                      else 'ok' if _problems | length == 0 else 'failed'),
+           'problems': _problems,
+           'created': (_mine | first | default({})).created | default(''),
+           'log': result_snapshot_create.stdout_lines | default([]) + result_snapshot_create.stderr_lines | default([]),
+           'consolidation_needed': _after.consolidation_needed | default(false)}) }}
+  vars:
+    _after: "{{ (result_snapshots_after.stdout | from_json) if (result_snapshots_after is not skipped and result_snapshots_after.rc | default(1) == 0) else {} }}"
+    _mine: "{{ _after.snapshots | default([]) | selectattr('name', 'equalto', patch_snapshot.name) | list }}"
+    _cur: "{{ _after.snapshots | default([]) | selectattr('moid', 'equalto', _after.current_snapshot | default('')) | list }}"
+    _problems: >-
+      {{ [] if (patch_run.dry_run | bool or not patch_snapshot_space_check.fits) else
+         (['snapshot command failed: ' ~ (result_snapshot_create.stderr_lines | default(['?']) | select | list | last | default('?'))] if result_snapshot_create.rc | default(1) != 0
+          else ['snapshot not found after taking it'] if _mine | length == 0
+          else ['snapshot exists but the VM is not running on it (vCenter current snapshot: '
+                ~ (_cur | first | default({})).name | default(_after.current_snapshot | default('none') or 'none') ~ ')']
+               if (_mine | first).moid != _after.current_snapshot | default('')
+          else []) }}
+
+- name: Stop if the snapshot failed (the server is not patched without one)
+  ansible.builtin.assert:
+    that: patch_snapshot.status in ['ok', 'dry-run']
+    fail_msg: "Snapshot {{ patch_snapshot.name }} of {{ patch_vm.name }} {{ 'was skipped (no room)' if patch_snapshot.status == 'skipped' else 'failed' }}: {{ patch_snapshot.problems | join('; ') }}"
+    quiet: true
+  when: snap_require_snapshot | bool
+
+- name: Part 4 done
+  ansible.builtin.set_fact:
+    patch_warnings: >-
+      {{ patch_warnings
+         + (['snapshot skipped (no datastore room); patching without one'] if patch_snapshot.status == 'skipped' else [])
+         + (['snapshot problem: ' ~ patch_snapshot.problems | join('; ')] if patch_snapshot.status == 'failed' else [])
+         + (['VM ' ~ patch_vm.name ~ ' needs disk consolidation (vSphere Client: Snapshots > Consolidate)']
+            if patch_snapshot.consolidation_needed else []) }}
+    patch_steps: >-
+      {{ patch_steps | combine({'snapshot': {
+           'status': {'ok': 'ok', 'dry-run': 'dry-run'}[patch_snapshot.status] | default('warning'),
+           'time': now(fmt='%H:%M:%S'),
+           'detail': ['Snapshot: ' ~ patch_snapshot.name ~ ' (not taken - dry run)',
+                      'Datastore space for it: ' ~ ('sufficient' if patch_snapshot_space_check.fits else 'NOT SUFFICIENT')]
+                     if patch_snapshot.status == 'dry-run' else
+                     ['Snapshot: ' ~ patch_snapshot.name ~ ' (' ~ patch_snapshot.status | upper ~ ')']
+                     + (['Verification: present in vCenter; the VM is running on it'] if patch_snapshot.status == 'ok' else [])}}) }}
+
+- name: Finish part 4
+  ansible.builtin.include_tasks: step-finish.yml
+  vars:
+    step_name: snapshot

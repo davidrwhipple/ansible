@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 make-pdf.py - draw a tool's report as a PDF, in blue and white.
-(The same program in snap-patch-reboot-check, pkg-version-check and
+(The same program in snap-patch-reboot-validate, pkg-version-validate and
 kernel-report: their reports look alike.)
 
     python3 make-pdf.py REPORT.json REPORT.pdf
@@ -78,7 +78,7 @@ SCALES = [
     0.62,
     0.58,
 ]  # tried in this order; smaller than 0.58 is too hard to read
-FLOW_BELOW = 0.8  # pkg-version-check: smaller than this, flow over pages instead
+FLOW_BELOW = 0.8  # pkg-version-validate: smaller than this, flow over pages instead
 
 # Colours as red, green, blue from 0 to 1.
 COLORS = {

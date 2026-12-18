@@ -5,7 +5,7 @@ when each was installed), **the last reboot**, **the kernel running now**,
 **the last time updates were applied**, and (RHEL) **whether the kernel is
 locked**. It changes nothing on the servers and needs no sudo. It writes one
 report covering every server (text, web page and PDF) in the same
-blue-and-white style as pkg-version-check, and can email it.
+blue-and-white style as pkg-version-validate, and can email it.
 
 Works with RHEL 8/9/10 (and Rocky, AlmaLinux, Oracle Linux, CentOS Stream)
 and Ubuntu.
@@ -13,7 +13,7 @@ and Ubuntu.
 ## Start here
 
 First **prepare**, with steps 1 to 3: they are the same in all three tools
-(kernel-report, pkg-version-check and snap-patch-reboot-check). Then
+(kernel-report, pkg-version-validate and snap-patch-reboot-validate). Then
 **step 4**, this tool's own. One script each; the number in the name is the
 order:
 
@@ -71,8 +71,8 @@ What you edit is in two folders:
 
 - `input/`: what each run works on.
   - `inventory.ini`: your servers
-  - `request.json`: optional: a ticket and a reason (on the report), and
-    who gets a copy of the email (cc)
+  - `request.json`: optional: a ticket (on the report), and who gets a
+    copy of the email (cc)
   - `email.txt`: the address that passed the email test (made by step 3)
 - `settings/settings.yml`: how the tool behaves (all settings)
 

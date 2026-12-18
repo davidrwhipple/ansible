@@ -1,0 +1,77 @@
+---
+# Part 2, first part - which vCenter VM is this server?
+#
+# The VM must be named EXACTLY as the inventory says: the server's short
+# name (app01 for app01.example.com), or vm_name= on its line. Nothing else
+# is accepted, and nothing is asked: a snapshot of the wrong VM would be no
+# way back.
+#
+# When there is no such VM, vc.sh findvm still looks for what it could be
+# (the name in other upper/lower case, the full name, the VM with the
+# server's IP or hostname, as VMware Tools reports them). The server then
+# stops here, before any change, and the report shows what was found and the
+# whole line to put in the inventory. Step 5 (4b-check-servers.sh) finds the
+# same thing before a run.
+
+- name: Start part 2
+  ansible.builtin.set_fact:
+    patch_current_step: vcenter
+    # The name to look for, and the server's full name.
+    patch_vm_name_expected: "{{ patch_vm_name }}"
+    patch_server_full_name: "{{ inventory_hostname if '.' in inventory_hostname else ansible_facts.fqdn | default(inventory_hostname) }}"
+    # IP addresses to search for: from DNS (part 1) and from the server itself.
+    patch_search_ips: >-
+      {{ (patch_server_ips + ansible_facts.all_ipv4_addresses | default([]))
+         | reject('match', '^127\.') | unique | list }}
+
+- name: Look for the VM in vCenter
+  ansible.builtin.command:
+    argv: "{{ [patch_files_folder ~ '/vc.sh', 'findvm', patch_vm_name_expected, patch_server_full_name] + patch_search_ips }}"
+  environment: "{{ patch_vcenter_settings }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  failed_when: false
+  register: result_vm_search
+
+- name: Stop if vCenter could not be asked
+  ansible.builtin.assert:
+    that: result_vm_search.rc == 0
+    fail_msg: "{{ result_vm_search.stderr | default('vc.sh findvm failed') | trim }}"
+    quiet: true
+
+# patch_vm_search = {"exact": true/false, "candidates": [{"name": .., "how": ..}, ...]}
+- name: Keep what was found
+  ansible.builtin.set_fact:
+    patch_vm_search: "{{ result_vm_search.stdout | from_json }}"
+    patch_vm_choice: exact
+
+# The server's whole inventory line with vm_name= set to the (first) VM found:
+# ready to copy in place of the old line.
+- name: Write the inventory line that would fix it
+  ansible.builtin.command:
+    argv:
+      - "{{ patch_files_folder }}/inventory-line.sh"
+      - "{{ inventory_file | default('') }}"
+      - "{{ inventory_hostname }}"
+      - "{{ patch_vm_search.candidates[0].name if patch_vm_search.candidates else '<the VM name in vCenter>' }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  register: result_inventory_line
+  when: not patch_vm_search.exact
+
+- name: Stop - no VM is named exactly as the inventory says
+  ansible.builtin.assert:
+    that: patch_vm_search.exact
+    fail_msg: >-
+      {{ ('no VM named "' ~ patch_vm_name_expected ~ '" in vCenter; found '
+          ~ (patch_vm_search.candidates | map(attribute='name') | map('regex_replace', '^(.*)$', '"\1"') | join(', '))
+          ~ ' (' ~ patch_vm_search.candidates[0].how ~ ').')
+         if patch_vm_search.candidates else
+         ('no VM in vCenter matches this server: looked for "' ~ patch_vm_name_expected ~ '" and "' ~ patch_server_full_name
+          ~ '" (any upper/lower case) and for IP ' ~ patch_search_ips | join(', ') ~ '.') }}
+      Nothing was changed on this server. {{ 'If that is it, change' if patch_vm_search.candidates else 'Find its VM name in vCenter, then change' }}
+      its line in {{ inventory_file | default('the inventory') | basename }} to:
+      {{ result_inventory_line.stdout | default('') }}
+    quiet: true

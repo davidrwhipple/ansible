@@ -1,0 +1,76 @@
+---
+# Part 5 - install the updates (dnf on RHEL, apt on Ubuntu), then check how it
+# went. Any problem here stops the server before the reboot.
+- name: Start part 5
+  ansible.builtin.set_fact:
+    patch_current_step: patch
+
+# Time can pass at the checkpoint after part 4. Before touching any package,
+# ask vCenter again that this run's snapshot still exists, so a snapshot
+# deleted or reverted in the meantime is caught.
+- name: Check the snapshot again, right before patching
+  ansible.builtin.command:
+    argv: ["{{ patch_files_folder }}/vc.sh", vminfo, "{{ patch_vm.name }}"]
+  environment: "{{ patch_vcenter_settings }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  failed_when: false
+  register: result_snapshot_recheck
+  when: snap_require_snapshot | bool
+
+- name: Stop if the snapshot is gone (no patching without it)
+  ansible.builtin.assert:
+    that:
+      - result_snapshot_recheck.rc | default(1) == 0
+      - _mine | length > 0
+      - (_mine | first).moid == _vm.current_snapshot | default('')
+    fail_msg: >-
+      {{ ('cannot read the VM from vCenter right before patching: ' ~ (result_snapshot_recheck.stderr_lines | default(['?']) | last | default('?')))
+         if result_snapshot_recheck.rc | default(1) != 0 else
+         ('snapshot ' ~ patch_snapshot.name ~ ' of ' ~ patch_vm.name ~ ' no longer exists in vCenter (deleted after part 4?) - not patching')
+         if _mine | length == 0 else
+         ('the VM is no longer running on snapshot ' ~ patch_snapshot.name ~ ' (reverted, or another snapshot taken after part 4?) - not patching') }}
+  vars:
+    _vm: "{{ (result_snapshot_recheck.stdout | from_json) if result_snapshot_recheck.rc | default(1) == 0 else {} }}"
+    _mine: "{{ _vm.snapshots | default([]) | selectattr('name', 'equalto', patch_snapshot.name) | list }}"
+    quiet: true
+  when: snap_require_snapshot | bool
+
+- name: Note the snapshot re-check
+  ansible.builtin.set_fact:
+    patch_snapshot: "{{ patch_snapshot | combine({'rechecked': now(fmt='%H:%M:%S')}) }}"
+  when: snap_require_snapshot | bool
+
+# tasks/5-update-dnf.yml (RHEL) or tasks/5-update-apt.yml (Ubuntu).
+- name: Install the updates ({{ patch_package_tool }})
+  ansible.builtin.include_tasks: "5-update-{{ patch_package_tool }}.yml"
+
+- name: Stop before rebooting if the update had problems
+  ansible.builtin.assert:
+    that:
+      - not patch_updates.transaction or patch_updates.return_code == 'Success'
+      - patch_updates.log_problems | length == 0
+    fail_msg: >-
+      {{ patch_package_tool }} update finished with problems - NOT rebooting.
+      {{ ('update ' ~ patch_updates.history_id ~ ' result: ' ~ patch_updates.return_code ~ '. ')
+         if patch_updates.transaction and patch_updates.return_code != 'Success' else '' }}
+      {{- (patch_updates.log_name ~ ': ' ~ patch_updates.log_problems[-3:] | join(' / ')) if patch_updates.log_problems else '' }}
+    quiet: true
+
+- name: Part 5 done
+  ansible.builtin.set_fact:
+    patch_warnings: >-
+      {{ patch_warnings + (['config files to review after the update: ' ~ (patch_updates.log_notes | map('regex_replace', '^.*warning:\s*', '') | join('; '))]
+                         if patch_updates.log_notes else []) }}
+    patch_steps: >-
+      {{ patch_steps | combine({'patch': {'status': 'ok', 'time': now(fmt='%H:%M:%S'),
+           'detail': ['Snapshot: verified present before the update',
+                      'Update result: ' ~ patch_updates.return_code ~ ' (' ~ patch_package_tool ~ ' ' ~ patch_updates.history_id ~ ')',
+                      'Packages: ' ~ patch_updates.upgraded ~ ' upgraded, ' ~ patch_updates.installed ~ ' installed, ' ~ patch_updates.removed ~ ' removed']
+                     if patch_updates.transaction else ['Snapshot: verified present before the update', 'Updates: none available; nothing installed']}}) }}
+
+- name: Finish part 5
+  ansible.builtin.include_tasks: step-finish.yml
+  vars:
+    step_name: patch

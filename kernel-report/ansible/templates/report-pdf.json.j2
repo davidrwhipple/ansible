@@ -23,8 +23,7 @@
         ['Started', kr_started_at[11:]],
         ['Finished', (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time)],
         ['Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')]] +
-        ([['Ticket', (kernel_request | default({})).ticket]] if (kernel_request | default({})).ticket | default('') else []) +
-        ([['Reason', (kernel_request | default({})).reason]] if (kernel_request | default({})).reason | default('') else []) + [
+        ([['Ticket', (kernel_request | default({})).ticket]] if (kernel_request | default({})).ticket | default('') else []) + [
         ['Times', 'all dates and times are in time zone ' ~ kernel_tz],
         ['Systems', kr_systems],
         ['Servers', rows | length | string],

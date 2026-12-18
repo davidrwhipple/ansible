@@ -1,6 +1,6 @@
 {#- HTML report (also the body of the email).
     Look: blue and white, the same as the PDF report (lib/make-pdf.py) and
-    the pkg-version-check and snap-patch-reboot-check reports. Styles are
+    the pkg-version-validate and snap-patch-reboot-validate reports. Styles are
     written on each tag ("inline") so the page looks the same when emailed.
     Brand blue #0f4c99, pale blue #e8f0fa.
     Text on the blue bars is white. Names that look like web addresses
@@ -59,7 +59,6 @@
 {{ fact('Finished', (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) | e) }}
 {{ fact('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
 {% if (kernel_request | default({})).ticket | default('') %}{{ fact('Ticket', (kernel_request | default({})).ticket | e) }}{% endif %}
-{% if (kernel_request | default({})).reason | default('') %}{{ fact('Reason', (kernel_request | default({})).reason | e) }}{% endif %}
 {{ fact('Times', 'all dates and times are in time zone ' ~ (kernel_tz | e)) }}
 {{ fact('Systems', kr_systems | e) }}
 {{ fact('Servers', rows | length) }}

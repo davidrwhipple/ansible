@@ -1,0 +1,187 @@
+{#- Look: blue and white, the same as the PDF report (lib/make-pdf.py) and
+    the snap-patch-reboot-validate reports. Styles are written on each tag
+    ("inline") so the page looks the same when emailed. Brand blue #0f4c99,
+    pale blue #e8f0fa.
+
+    The text and PDF reports have the same sections, in the same order, with
+    the same labels:
+      Run Summary, Package Summary, then per server (pkg_report_details):
+      numbered sections (Server Details, Package Versions, Errors, Notes).
+
+    One layout everywhere:
+      - H2 (dark blue bar) and H3 (pale blue bar, numbered) headings;
+      - everything under a heading is indented one step (3%);
+      - label / value rows (fact macro): the label column is always 190px;
+      - data tables: the same blue header row, cell padding and stripes;
+      - every status is a capitalised label (status macro). -#}
+{%- set colors = {'UP TO DATE': '#178038', 'UPDATE AVAILABLE': '#b26b00', 'NOT IN REPOS': '#b26b00',
+                  'NOT INSTALLED': '#737380', 'NOT FOUND': '#737380', 'UNREACHABLE': '#cc2130', 'FAILED': '#cc2130'} -%}
+{%- set rank = {'FAILED': 0, 'UNREACHABLE': 0, 'UPDATE AVAILABLE': 1, 'NOT IN REPOS': 2, 'UP TO DATE': 3,
+                'NOT INSTALLED': 4, 'NOT FOUND': 5} -%}
+{%- set customer = pkg_customer_name | default('') | trim -%}
+{%- set H2 = 'font-size:16px;font-weight:600;margin:28px 0 10px;padding:7px 12px;background:#0f4c99;color:#ffffff' -%}
+{%- set H3 = 'font-size:13px;font-weight:600;margin:20px 0 6px;padding:5px 12px;background:#e8f0fa;color:#0f4c99;border-left:3px solid #0f4c99' -%}
+{%- set TABLE = 'border-collapse:collapse;font-size:13px;width:97%;margin:0 0 4px 3%' -%}
+{%- set LABEL = 'padding:5px 16px 5px 8px;width:190px;vertical-align:top;border-bottom:1px solid #e8eef6;color:#0f4c99;font-weight:600' -%}
+{%- set VALUE = 'padding:5px 8px;vertical-align:top;border-bottom:1px solid #e8eef6' -%}
+{%- set TH = 'padding:6px 8px;color:#ffffff;text-align:left;font-weight:600;font-size:12px' -%}
+{%- set TD = 'padding:5px 8px;vertical-align:top;border-bottom:1px solid #e8eef6' -%}
+{%- set NOTE = 'margin:6px 0 0 3%;padding-left:8px;font-size:12px;color:#6b7380' -%}
+{%- set MONO = 'font-family:Menlo,Consolas,monospace;font-size:12px' -%}
+{%- set MUTED = 'color:#6b7380' -%}
+{%- macro status(s, grey=false) -%}
+<span style="display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;font-weight:700;letter-spacing:.3px;color:#fff;white-space:nowrap;background:{{ '#c3c9d1' if grey else colors[s] | default('#8c959f') }}">{{ s | e }}</span>
+{%- endmacro -%}
+{%- macro fact(label, value, muted=false) -%}
+<tr><td style="{{ LABEL }}">{{ label | e }}</td><td style="{{ VALUE }}{{ ';' ~ MUTED if muted }}">{{ value }}</td></tr>
+{%- endmacro -%}
+{%- macro header_row(columns) -%}
+<tr style="background:#0f4c99">{% for c in columns %}<th style="{{ TH }}">{{ c | e }}</th>{% endfor %}</tr>
+{%- endmacro -%}
+{%- macro numbered(n, title) -%}
+{%- set n.i = n.i + 1 -%}<h3 style="{{ H3 }}">{{ n.i }}. {{ title | e }}</h3>
+{%- endmacro -%}
+{#- the heading of one word's group on a server page, e.g.
+    "python: 97 packages found, all up to date", or
+    "python: 97 packages found, 2 with an update available" -#}
+{%- macro group_label(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{%- set state = (g.updates ~ ' with an update available') if g.updates | default(0) > 0
+                 else ('all up to date' if g.found | default(0) > 1 else 'up to date') if g.up_to_date | default(0) == g.found | default(0)
+                 else (g.up_to_date | default(0) ~ ' up to date, ' ~ (g.found - g.up_to_date) ~ ' not in the repositories') -%}
+{{ w }}: {{ (g.found ~ ' package' ~ ('' if g.found == 1 else 's') ~ ' found, ' ~ state)
+           if g.found | default(0) > 0 else ('not checked (' ~ g.status | default('-') | lower ~ ')' if g.status | default('') in ['UNREACHABLE', 'FAILED'] else 'nothing installed') }}
+{%- endmacro -%}
+{#- the colour of a group's heading: good = all up to date, or nothing
+    installed; bad = any package has an update (or the server was not
+    checked); warn = some installed packages are in no repository -#}
+{%- macro group_tone(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{{ 'bad' if g.updates | default(0) > 0 or g.status | default('') in ['UNREACHABLE', 'FAILED']
+   else 'warn' if g.status | default('') == 'NOT IN REPOS' else 'good' }}
+{%- endmacro -%}
+{%- macro worst(rows) -%}
+{%- set w = namespace(s='-', r=99) -%}
+{%- for r in rows %}{% if rank[r.status] | default(9) < w.r %}{% set w.s = r.status %}{% set w.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
+{{ w.s }}
+{%- endmacro -%}
+{#- versions with their arch, one per line -#}
+{%- macro versions(items, none_text) -%}
+{%- if items %}{% for i in items %}<span style="{{ MONO }}">{{ i.version | e }}</span> <span style="{{ MUTED }};font-size:11px">{{ i.arch | e }}</span>{{ '<br>' if not loop.last }}{% endfor %}{% else %}<span style="{{ MUTED }}">{{ none_text }}</span>{% endif -%}
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Package Version Report - {{ pkg_packages | join(', ') | e }}{% if customer %} - {{ customer | e }}{% endif %} {{ pkg_run.started }}</title>
+</head>
+<body style="margin:0;padding:24px;background:#e8f0fa;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#1f2328;line-height:1.45">
+<div style="max-width:1000px;margin:0 auto;background:#fff;border:1px solid #c9d7ea;padding:0 0 24px">
+<div style="background:#0f4c99;color:#ffffff;padding:18px 28px;margin:0 0 8px">
+<div style="font-size:24px;font-weight:700;color:#ffffff">Package Version Report</div>
+<div style="font-size:13px;color:#ffffff">{% if customer %}<a style="color:#ffffff;text-decoration:none">{{ customer | e }}</a> &nbsp;&middot;&nbsp; {% endif %}<a style="color:#ffffff;text-decoration:none">{{ pkg_packages | join(', ') | e }}</a> &nbsp;&middot;&nbsp; Run {{ pkg_run.stamp }} &nbsp;&middot;&nbsp; {{ pkg_run.started }}</div>
+</div>
+<div style="padding:0 28px">
+
+<h2 style="{{ H2 }}">Run Summary</h2>
+<table style="{{ TABLE }}">
+{% if customer %}{{ fact('Prepared for', customer | e) }}{% endif %}
+{{ fact('Date', pkg_run.started[:10] | e) }}
+{{ fact('Started', pkg_run.started[11:] | e) }}
+{{ fact('Finished', (pkg_finished_at[11:] if pkg_finished_at[:10] == pkg_run.started[:10] else pkg_finished_at) | e) }}
+{{ fact('Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')) }}
+{% if (pkg_request | default({})).ticket | default('') %}{{ fact('Ticket', (pkg_request | default({})).ticket | e) }}{% endif %}
+{{ fact('Search', pkg_run.search | e) }}
+{{ fact('Servers', pkg_servers | length) }}
+{{ fact('Performed by', pkg_run.user | e) }}
+{{ fact('Ansible host', pkg_run.controller | e) }}
+{%- set acc = namespace(html=pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' <span style="' ~ MUTED ~ '">(servers &times; words searched)</span>') %}{% for k in pkg_status_order %}{% set acc.html = acc.html ~ '<br><span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ pkg_counts[k] ~ '</span>' ~ status(k, pkg_counts[k] | int == 0) %}{% endfor %}
+{{ fact('Result', acc.html) }}
+{{ fact('Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
+</table>
+
+<h2 style="{{ H2 }}">Package Summary</h2>
+<table style="{{ TABLE }}">
+{{ header_row(['Server', 'Operating system', 'Search', 'Found', 'Latest available', 'Status']) }}
+{% for g in pkg_summary.groups %}
+<tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
+<td style="{{ TD }}">{% if pkg_report_details | bool %}<a href="#{{ g.server | e }}" style="color:#0f4c99">{{ g.server | e }}</a>{% else %}{{ g.server | e }}{% endif %}</td>
+<td style="{{ TD }}">{{ g.os | e }}</td>
+<td style="{{ TD }};{{ MONO }}">{{ g.match | e }}</td>
+<td style="{{ TD }};text-align:right">{{ g.found }}</td>
+<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if g.updates else (';' ~ MUTED if g.latest in ['N/A - Not installed', '-'] else '') }}">{{ g.latest | e }}</td>
+<td style="{{ TD }}">{{ status(g.status) }}</td>
+</tr>
+{% endfor %}
+</table>
+<p style="{{ NOTE }}">Note: Found = installed packages {{ 'whose name contains the word' if pkg_match == 'contains' else 'with that exact name' }}. Update available (N) = N of them have a newer version (listed under Updates Available). N/A - Not installed = nothing installed matches, so there is no version to compare. Every package found, with its versions, is on its server's page{{ ' below' if pkg_report_details | bool else '' }}.</p>
+
+{% if pkg_summary.updates %}
+<h2 style="{{ H2 }}">Updates Available</h2>
+<table style="{{ TABLE }}">
+{{ header_row(['Server', 'Package', 'Installed', 'Latest available']) }}
+{% for u in pkg_summary.updates %}
+<tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
+<td style="{{ TD }}">{{ u.server | e }}</td>
+<td style="{{ TD }};{{ MONO }}">{{ u.package | e }}</td>
+<td style="{{ TD }};{{ MONO }}">{{ u.installed | e }}</td>
+<td style="{{ TD }};{{ MONO }}">{{ u.latest | e }}</td>
+</tr>
+{% endfor %}
+</table>
+{% endif %}
+
+{% if pkg_report_details | bool %}
+{% for h in pkg_servers %}
+{%- set hv = hostvars[h] %}
+{%- set n = namespace(i=0) %}
+<h2 id="{{ h | e }}" style="page-break-before:always;break-before:page;{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ h | e }}" style="color:#ffffff;text-decoration:none">{{ h | e }}</a> &nbsp;{{ status(worst(hv.pkg_rows | default([]))) }}</h2>
+
+{{ numbered(n, 'Server Details') }}
+<table style="{{ TABLE }}">
+{{ fact('Operating system', hv.pkg_os_name | default('-') | e) }}
+{{ fact('Address', hv.ansible_host | default(h) | e) }}
+{{ fact('Package tool', (hv.pkg_tool | default('-') or '-') | e) }}
+</table>
+
+{{ numbered(n, 'Package Versions') }}
+<table style="{{ TABLE }}">
+{{ header_row(['Package', 'Installed', 'Latest available', 'Status']) }}
+{% for w in pkg_packages %}
+{% set tone = group_tone(h, w) %}
+{% set tc = {'good': ['#e9f6ee', '#178038', '#11602a'], 'bad': ['#fcebec', '#cc2130', '#a51b27'], 'warn': ['#fdf3e2', '#b26b00', '#8a5300']}[tone] %}
+{% if not loop.first %}<tr><td colspan="4" style="padding:6px 0;border:0"></td></tr>{% endif %}
+<tr><td colspan="4" style="padding:6px 8px;background:{{ tc[0] }};border-left:4px solid {{ tc[1] }};border-bottom:1px solid {{ tc[1] }};color:{{ tc[2] }};font-weight:700;font-size:13px">{{ group_label(h, w) | e }}</td></tr>
+{% for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) %}
+<tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
+<td style="{{ TD }};{{ MONO }};font-weight:600">{{ r.package | e }}</td>
+<td style="{{ TD }}">{{ versions(r.installed, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed') }}</td>
+<td style="{{ TD }}">{{ '<span style="' ~ MUTED ~ '">N/A - Not installed</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found') }}</td>
+<td style="{{ TD }}">{{ status(r.status) }}{% for e in r.errors %}<div style="color:#cc2130;font-size:12px;margin-top:4px">{{ e | e }}</div>{% endfor %}</td>
+</tr>
+{% endfor %}
+{% endfor %}
+</table>
+
+{% if hv.pkg_server_errors | default([]) %}
+{{ numbered(n, 'Errors') }}
+<table style="{{ TABLE }}">
+{% for e in hv.pkg_server_errors %}{{ fact('Error', '<span style="color:#cc2130">' ~ (e | e) ~ '</span>') }}{% endfor %}
+</table>
+{% endif %}
+{% if hv.pkg_notes | default([]) %}
+{{ numbered(n, 'Notes') }}
+<table style="{{ TABLE }}">
+{% for e in hv.pkg_notes %}{{ fact('Note', '<span style="color:#b26b00">' ~ (e | e) ~ '</span>') }}{% endfor %}
+</table>
+{% endif %}
+<div style="page-break-after:always;break-after:page;border-bottom:3px solid #0f4c99;margin:28px 0 0"></div>
+{% endfor %}
+{% endif %}
+
+<p style="margin:28px 0 0;color:#6b7380;font-size:12px">Package Version Report &middot; generated by pkg-version-validate.yml &middot; run {{ pkg_run.stamp }}{{ (' &middot; ' ~ (customer | e)) if customer else '' }}</p>
+</div>
+</div>
+</body>
+</html>

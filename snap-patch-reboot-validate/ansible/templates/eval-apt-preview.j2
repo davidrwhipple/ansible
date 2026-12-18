@@ -1,0 +1,65 @@
+{#- Reads the apt preview from tasks/3-preview-apt.yml (result_apt_preview) and
+    returns the same JSON as eval-dnf-dryrun.j2, so the rest of the playbook
+    does not care which package tool the server uses:
+      ok, nothing, errors[], summary[], download_mb, installed_mb,
+      installed_estimated, kernel, packages[]
+    The preview printed three sections, each ending with "### RC <exit code>":
+      ### UPDATE     apt-get update         (refreshes the package lists)
+      ### SIMULATE   apt-get -s full-upgrade (one line per package change)
+      ### DOWNLOADS  apt-get --print-uris   (one line per file, with its size)
+    (In this file every regex backslash is written twice.) -#}
+{%- set text = result_apt_preview.stdout | default('') -%}
+
+{#- Cut the output into its three sections: [section text, exit code]. -#}
+{%- set update   = text | regex_search('(?s)### UPDATE\\n(.*?)### RC (\\d+)', '\\1', '\\2') | default(['', '1'], true) -%}
+{%- set simulate = text | regex_search('(?s)### SIMULATE\\n(.*?)### RC (\\d+)', '\\1', '\\2') | default(['', '1'], true) -%}
+{%- set download = text | regex_search('(?s)### DOWNLOADS\\n(.*?)### RC (\\d+)', '\\1', '\\2') | default(['', '1'], true) -%}
+
+{#- Error lines: "E: ..." is an apt error; "W: Failed to fetch" / "W: Some
+    index files failed" mean a package source could not be read. -#}
+{%- set errors = (update[0] ~ '\n' ~ simulate[0]).splitlines()
+                 | select('match', '^(E:|W: Failed to fetch|W: Some index files failed)') | list -%}
+
+{#- "Inst NAME [OLD-VERSION] (NEW-VERSION ...)": an upgrade when there is an old
+    version, a new install when there is none. "Remv NAME [VERSION]": a removal.
+    Packages in snap_packages_to_skip are left out (they are held during the
+    update, so they will not change). -#}
+{%- set skip = snap_packages_to_skip | default([]) -%}
+{%- set inst = simulate[0] | regex_findall('(?m)^Inst (\\S+) (?:\\[(\\S+)\\] )?\\((\\S+)') | rejectattr('0', 'in', skip) | list -%}
+{%- set remv = simulate[0] | regex_findall('(?m)^Remv (\\S+)(?: \\[(\\S+)\\])?') | rejectattr('0', 'in', skip) | list -%}
+{%- set upgrades = inst | selectattr('1') | list -%}
+{%- set installs = inst | rejectattr('1') | list -%}
+
+{#- Download size: add up the byte counts of the files apt would fetch.
+    Line format: 'URL' FILENAME SIZE CHECKSUM -#}
+{%- set bytes = namespace(total=0) -%}
+{%- for f in download[0] | regex_findall("(?m)^'[^']+' (\\S+) (\\d+) ") -%}
+{%-   set bytes.total = bytes.total + (f[1] | int) -%}
+{%- endfor -%}
+{%- set dl = (bytes.total / 1048576) | round(1) -%}
+
+{#- A summary like dnf's ("Upgrade 4", "Install 1", "Remove 1"), zero counts left out. -#}
+{%- set summary = [] -%}
+{%- if installs %}{% set _ = summary.append('Install ' ~ installs | length) %}{% endif -%}
+{%- if upgrades %}{% set _ = summary.append('Upgrade ' ~ upgrades | length) %}{% endif -%}
+{%- if remv %}{% set _ = summary.append('Remove ' ~ remv | length) %}{% endif -%}
+
+{#- The package list for the report, laid out like dnf's table. -#}
+{%- set packages = [] -%}
+{%- if inst or remv %}{% set _ = packages.append(' %-44s %-34s %s' | format('Package', 'Installed now', 'New version')) %}{% endif -%}
+{%- if installs %}{% set _ = packages.append('Installing:') %}{% endif -%}
+{%- for p in installs %}{% set _ = packages.append(' %-44s %-34s %s' | format(p[0], '-', p[2])) %}{% endfor -%}
+{%- if upgrades %}{% set _ = packages.append('Upgrading:') %}{% endif -%}
+{%- for p in upgrades %}{% set _ = packages.append(' %-44s %-34s %s' | format(p[0], p[1], p[2])) %}{% endfor -%}
+{%- if remv %}{% set _ = packages.append('Removing:') %}{% endif -%}
+{%- for p in remv %}{% set _ = packages.append(' %-44s %-34s %s' | format(p[0], p[1] | default('', true), '-')) %}{% endfor -%}
+
+{{ {'ok': update[1] == '0' and simulate[1] == '0' and errors | length == 0,
+    'nothing': (inst | length + remv | length) == 0,
+    'errors': errors if errors else ((update[0] ~ '\n' ~ simulate[0]).splitlines() | select | list)[-3:] if (update[1] != '0' or simulate[1] != '0') else [],
+    'summary': summary,
+    'download_mb': dl,
+    'installed_mb': (dl * 2) | round(1),
+    'installed_estimated': true,
+    'kernel': (inst | map(attribute='0') | select('match', '^linux-(image|modules)-') | list | length) > 0,
+    'packages': packages[:400]} | to_json }}

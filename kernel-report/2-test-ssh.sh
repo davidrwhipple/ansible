@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # 2-test-ssh.sh - PROCEDURE STEP 2: test SSH to your servers.
-# (The same file in all three tools: kernel-report, pkg-version-check,
-# snap-patch-reboot-check.)
+# (The same file in all three tools: kernel-report, pkg-version-validate,
+# snap-patch-reboot-validate.)
 #
 # The tool logs in to the servers with an SSH key, never a password. This
 # script:

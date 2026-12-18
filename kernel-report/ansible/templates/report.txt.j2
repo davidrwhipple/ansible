@@ -1,7 +1,7 @@
 {#- Text report. Plain ASCII.
     The HTML and PDF reports have the same sections, in the same order, with
     the same labels, and so do the other two tools' reports
-    (pkg-version-check, snap-patch-reboot-check):
+    (pkg-version-validate, snap-patch-reboot-validate):
       Run Summary, Server Summary, then per server: SERVER n OF N, with
       numbered sections (1. Server Details, 2. Last 3 Kernel Updates).
     Layout: a section title is underlined with dashes; every "Label:" starts
@@ -52,7 +52,6 @@ KERNEL UPDATE REPORT{{ '%90s' | format('Run ' ~ kr_stamp) }}
 {{ row('Finished', report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) }}
 {{ row('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
 {% if (kernel_request | default({})).ticket | default('') %}{{ row('Ticket', (kernel_request | default({})).ticket) }}
-{% endif %}{% if (kernel_request | default({})).reason | default('') %}{{ row('Reason', (kernel_request | default({})).reason) }}
 {% endif %}{{ row('Times', 'all dates and times are in time zone ' ~ kernel_tz) }}
 {{ row('Systems', kr_systems) }}
 {{ row('Servers', rows | length) }}

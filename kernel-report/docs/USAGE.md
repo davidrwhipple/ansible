@@ -18,7 +18,8 @@ OPTIONS, SETTINGS AND FILES
 ### The steps, in order: one script each (the number is the order)
 
 ```text
-Prepare, once (the same steps in kernel-report, pkg-version-check and snap-patch-reboot-check):
+Prepare, once (the same steps in all three tools: kernel-report,
+pkg-version-validate and snap-patch-reboot-validate):
   1-requirements.sh          check / install what this machine needs
   2-test-ssh.sh              test SSH to your servers
   3-test-email.sh            test email
@@ -70,9 +71,10 @@ Ansible        the program that logs in to the servers and asks them.
 
 Do steps 1 to 3 once, in order, on the machine you run the tool on
 (the Ansible host). They are the same in all three tools
-(kernel-report, pkg-version-check and snap-patch-reboot-check). Every script ends with a NEXT line: it says what
-to type next. A line says [MISS] or [FAIL]? Read it: it says what to
-do. WHEN SOMETHING GOES WRONG has more help.
+(kernel-report, pkg-version-validate and snap-patch-reboot-validate).
+Every script ends with a NEXT line: it says what to type next. A line
+says [MISS] or [FAIL]? Read it: it says what to do. WHEN SOMETHING GOES
+WRONG has more help.
 
 Lines that start with "$" are commands: type them without the "$".
 
@@ -179,7 +181,7 @@ $ ./3-test-email.sh
   do this step again.
 ```
 
-### Optional: The customer's name, a ticket, a reason, a copy of the email
+### Optional: The customer's name, a ticket, a copy of the email
 
 ```text
 In settings/settings.yml (for every run):
@@ -193,7 +195,6 @@ In input/request.json (for the next runs; change it when they change):
 
     "ticket": "CHG-12345"                    on the report, and in
                                              the email subject
-    "reason": "Monthly patching"             on the report
     "cc": ["boss@example.com"]               a copy of the email
 
 Leave a value as "" (or []) to leave it out. Then check again:
@@ -362,7 +363,7 @@ $ grep -i -A3 'fatal\|unreachable' <the log file>
 -l NAMES       only these servers, e.g. -l rhel01.example.com,ubuntu01.example.com
 -o DIR         put the report folder here (default: where you are;
                from the tool's folder: ~/kernel-report-reports/)
--r FILE        the request file: ticket, reason, cc (default:
+-r FILE        the request file: ticket, cc (default:
                input/request.json)
 --email ADDR   email the report to ADDR (default: the address
                step 3 tested, input/email.txt)
@@ -404,9 +405,8 @@ Two folders hold what you edit:
 ```text
 input/                     what each run works on:
   inventory.ini            your servers             <- you edit this
-  request.json             optional: ticket, reason,
-                           cc (see OPTIONAL in
-                           PREPARE)                 <- you may edit
+  request.json             optional: ticket, cc (see
+                           OPTIONAL in PREPARE)     <- you may edit
   email.txt                the address step 3 tested (made by step 3)
 settings/                  how the tool behaves:
   settings.yml             all settings             <- you may edit

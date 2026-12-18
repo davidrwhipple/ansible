@@ -1,0 +1,56 @@
+---
+# Part 3 - space (read-only).
+# 1. Preview the update, without installing anything, to learn what it would
+#    do and how big it is (the preview file for this server's package tool
+#    fills in patch_updates.preview).
+# 2. Check there is enough free space and inodes where the update needs them.
+- name: Start part 3
+  ansible.builtin.set_fact:
+    patch_current_step: space
+    # The folders whose filesystems the update writes to.
+    patch_space_folders: ["{{ patch_package_cache_folder }}", "/", "/usr", "/var", "/tmp", "/boot"]
+
+- name: Measure free space on those filesystems
+  ansible.builtin.script: "{{ patch_files_folder }}/fs-report.sh {{ patch_space_folders | map('quote') | join(' ') }}"
+  changed_when: false
+  register: result_folders_space
+
+# tasks/3-preview-dnf.yml (RHEL) or tasks/3-preview-apt.yml (Ubuntu).
+- name: Preview the update ({{ patch_package_tool }})
+  ansible.builtin.include_tasks: "3-preview-{{ patch_package_tool }}.yml"
+
+- name: Stop if the update cannot be worked out
+  ansible.builtin.assert:
+    that: patch_updates.preview.ok
+    fail_msg: "{{ patch_package_tool }} cannot do the update: {{ patch_updates.preview.errors | join(' / ') | default('unknown error', true) }}"
+    quiet: true
+
+# eval-space.j2 adds up, per filesystem, what the update needs there.
+- name: Work out the space needed per filesystem
+  ansible.builtin.set_fact:
+    patch_space: "{{ lookup('ansible.builtin.template', patch_templates_folder ~ '/eval-space.j2') | from_json }}"
+
+- name: Stop if there is not enough space
+  ansible.builtin.assert:
+    that: patch_space | rejectattr('ok') | list | length == 0
+    fail_msg: >-
+      Not enough free space for the update:
+      {% for s in patch_space | rejectattr('ok') %}{{ s.mount }} needs {{ s.need_mb }} MB, has {{ s.avail_mb }} MB
+      {%- if not s.inodes_ok %} (and only {{ s.iavail }} free inodes){% endif %}{{ '; ' if not loop.last }}{% endfor %}
+    quiet: true
+
+- name: Part 3 done
+  ansible.builtin.set_fact:
+    patch_steps: >-
+      {{ patch_steps | combine({'space': {'status': 'ok', 'time': now(fmt='%H:%M:%S'),
+           'detail': (['Updates available: none'] if patch_updates.preview.nothing else
+                      ['Updates available: ' ~ patch_updates.preview.summary | join(', '),
+                       'Size: ' ~ patch_updates.preview.download_mb ~ ' MB download, '
+                       ~ ('about ' if patch_updates.preview.installed_estimated else '') ~ patch_updates.preview.installed_mb ~ ' MB installed']
+                      + (['Kernel update: included'] if patch_updates.preview.kernel else []))
+                     + ['Free space: sufficient on ' ~ patch_space | map(attribute='mount') | join(', ')]}}) }}
+
+- name: Finish part 3
+  ansible.builtin.include_tasks: step-finish.yml
+  vars:
+    step_name: space

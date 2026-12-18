@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # 3-test-email.sh - PROCEDURE STEP 3: test email.
-# (The same file in all three tools: kernel-report, pkg-version-check,
-# snap-patch-reboot-check.)
+# (The same file in all three tools: kernel-report, pkg-version-validate,
+# snap-patch-reboot-validate.)
 #
 # The reports are emailed with this machine's sendmail (/usr/sbin/sendmail,
 # or the program named in settings/settings.yml).

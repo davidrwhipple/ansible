@@ -5,7 +5,7 @@
     Each column is as wide as its longest value, so the table stays lined
     up whatever the host names or kernel versions. -#}
 {% set rows = kr_rows %}
-{% set customer = report_customer_name | default('') | trim %}
+{% set customer = kernel_customer_name | default('') | trim %}
 {% set heads = ['SERVER COUNT', 'HOST', 'OS', 'LAST REBOOT', 'LAST OS UPDATE', 'LAST KERNEL UPDATE', 'KERNEL LOCKED', 'RUNNING KERNEL'] %}
 {% set keys = ['num', 'host', 'os', 'boot', 'dnf', 'upd', 'lock', 'kern'] %}
 {% set w = [] %}
@@ -19,10 +19,15 @@
 {% if customer %}
  Prepared for  : {{ customer }}
 {% endif %}
- Generated     : {{ report_time }}
- Times         : all dates and times are in time zone {{ report_tz }}
- Playbook      : {{ ansible_play_name }}
+ Date          : {{ kr_started_at[:10] }}
+ Started       : {{ kr_started_at[11:] }}
+ Finished      : {{ (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) }}
+ Duration      : {{ kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's') }}
+ Times         : all dates and times are in time zone {{ kernel_tz }}
+ Systems       : {{ kr_systems }}
  Hosts checked : {{ rows | length }}
+ Performed by  : {{ kr_user }}
+ Ansible host  : {{ kr_controller }}
  FAILED        : {{ rows | rejectattr('ok') | list | length }}
 
 {{ '-' * bar }}
@@ -60,7 +65,7 @@
      {{ loop.index }}. {{ k.ljust(kw) }}  {{ r.kernel_dates[loop.index0].split() | join(' ') }}
 {% endfor %}
 {% else %}
-   Status             : FAILED - host was unreachable or a step failed.
+   Status             : {{ (('UNREACHABLE - ' ~ (r.problem or 'no answer')) if not r.reached else 'FAILED - a step failed (see the log)') }}
 {% if kernel_report_log | default('') %}
                         The error is in the log: {{ kernel_report_log }}
 {% else %}

@@ -2,3 +2,4 @@
 input/inventory.ini
 # Made by Python when it runs lib/make-pdf.py.
 __pycache__/
+.run.lock

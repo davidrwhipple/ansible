@@ -508,8 +508,8 @@ snapshot). No snapshot, no update, no reboot.
     work here, then test it:  ./4-test-email.sh (step 4).
 
 "another snap-patch-reboot-check run is already in progress"
-    Only one run at a time. If you are sure none is running, delete
-    the file  .run.lock  in the tool's folder.
+    Only one run at a time: wait for the other run to finish (it ends
+    by itself), then type the same command again.
 ```
 
 Still stuck? The .log file next to the report has every detail.

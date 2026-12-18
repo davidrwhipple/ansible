@@ -40,7 +40,13 @@ for line in "${servers[@]}"; do
   if grep -qiE "timed out|no route|could not resolve|refused|unreachable" \
        <<<"${error}"; then
     fail "${name}" "cannot reach ${address}: $(tail -1 <<<"${error}")"
-    info "Is the name or address in the inventory right? Is the server on?"
+    if grep -qi "could not resolve" <<<"${error}"; then
+      info "This machine does not know that name. Check the spelling in the"
+      info "inventory; if the name is right but not in DNS, add its address"
+      info "on the same line:   ${name}  ip=192.168.1.20   (its real address)"
+    else
+      info "Is the name or address in the inventory right? Is the server on?"
+    fi
     continue
   fi
   if [[ "${fix}" == true && -n "${key}" ]]; then

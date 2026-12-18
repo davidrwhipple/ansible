@@ -1,6 +1,8 @@
 #!/bin/bash
 #
-# pkg-version-check.sh - which version of a package is on each server, and the
+# 4-run.sh - PROCEDURE STEP 4 OF 4: the run - the package report.
+#
+# Which version of a package is on each server, and the
 # newest version its own repositories offer. Changes nothing on the servers.
 #
 # A word such as  java  finds every INSTALLED package with java in its name
@@ -13,14 +15,14 @@
 # the folder you run this from - or, if that is this tool's own folder (or
 # inside it), under ~/pkg-version-check-reports/.
 #
-# Usage: pkg-version-check.sh [options] WORD [WORD...] [-- extra ansible-playbook options]
+# Usage: 4-run.sh [options] WORD [WORD...] [-- extra ansible-playbook options]
 #   WORD                   a word in the package names, e.g. java; several:
 #                          java jdk python php  (or java,jdk,python,php);
 #                          asked for when not given
 #       --exact            only packages with exactly these names
 #   -i, --inventory FILE   servers to check
 #                          (default: input/inventory.ini next to this script)
-#   -l, --limit NAMES      only these servers, e.g. -l web01,web02
+#   -l, --limit NAMES      only these servers, e.g. -l web01.example.com,web02.example.com
 #   -o, --reports DIR      where to put the <date>-pkg-version-check folder
 #                          (default: current folder; never inside this
 #                          tool's folder)
@@ -33,14 +35,15 @@
 #   -K, --ask-become-pass  ask for the sudo password (always done in
 #                          interactive runs that refresh; with --yes it needs
 #                          a terminal, else use passwordless sudo)
-#       --check            only check this machine has what the tool needs
+#       --check            only check this machine (the same as
+#                          ./1-requirements.sh)
 #   -h, --help
 #
 # Examples:
-#   ./pkg-version-check.sh java
-#   ./pkg-version-check.sh java jdk python php
-#   ./pkg-version-check.sh java,jdk,python,php --email me@example.com
-#   ./pkg-version-check.sh --exact openssl openssh-server -l web01
+#   ./4-run.sh java
+#   ./4-run.sh java jdk python php
+#   ./4-run.sh java,jdk,python,php --email me@example.com
+#   ./4-run.sh --exact openssl openssh-server -l web01
 #
 # Full instructions: usage.txt
 #
@@ -50,9 +53,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
-readonly SETTINGS="${HERE}/settings/settings.yml"
+# shellcheck source=lib/procedure.sh
+. "${HERE}/lib/procedure.sh"   # also makes input/inventory.ini the first time
 readonly DEFAULT_INVENTORY="${HERE}/input/inventory.ini"
-readonly EXAMPLE_INVENTORY="${HERE}/input/inventory.example.ini"
 readonly PKG_RE='^[A-Za-z0-9][A-Za-z0-9._+:~-]*$'
 readonly EMAIL_RE='^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$'
 printf -v LINE '%78s' ''
@@ -68,7 +71,6 @@ refresh=true
 match=contains
 email=""          # --email; "" = as settings.yml says
 no_email=false
-check_only=false
 report_base=""
 packages=()
 extra=()
@@ -116,22 +118,34 @@ split_words() {
 #######################################
 # Reads the command line into the settings above.
 #######################################
+# An option like -l must have a value after it.
+need_value() {
+  if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+    echo "Option $1 needs a value after it, e.g.:   ./4-run.sh $1 ${NEED_EXAMPLE[$1]:-VALUE}" >&2
+    echo "To see every option, type:   ./4-run.sh --help" >&2
+    exit 2
+  fi
+}
+declare -A NEED_EXAMPLE=([-l]="web01.example.com" [--limit]="web01.example.com" [-i]="input/other.ini"
+                         [--inventory]="input/other.ini" [-o]="~/reports" [--reports]="~/reports"
+                         [--email]="you@example.com")
+
 parse_options() {
   while (( $# > 0 )); do
     case "$1" in
-      -i|--inventory)       inventory="$2"; shift ;;
-      -l|--limit)           limit="$2"; shift ;;
-      -o|--reports)         report_base="$2"; shift ;;
+      -i|--inventory)       need_value "$@"; inventory="$2"; shift ;;
+      -l|--limit)           need_value "$@"; limit="$2"; shift ;;
+      -o|--reports)         need_value "$@"; report_base="$2"; shift ;;
       --exact)              match=exact ;;
-      --email)              email="$2"; shift ;;
+      --email)              need_value "$@"; email="$2"; shift ;;
       --no-email)           no_email=true ;;
       --no-refresh)         refresh=false ;;
       -y|--yes)             yes=true ;;
       -K|--ask-become-pass) ask_password=true ;;
-      --check)              check_only=true ;;
+      --check)              exec "${HERE}/1-requirements.sh" ;;
       -h|--help)            usage; exit 0 ;;
       --)                   shift; extra=("$@"); break ;;
-      -*)  echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
+      -*)  echo "Unknown option: $1 - to see every option, type:   ./4-run.sh --help" >&2; exit 2 ;;
       *)                    split_words "$1" ;;
     esac
     shift
@@ -139,99 +153,92 @@ parse_options() {
 }
 
 #######################################
-# One setting's value as written in settings/settings.yml (simple values
-# only: a word or a "quoted string").
-# Arguments:
-#   The setting's name.
-#######################################
-setting() {
-  sed -n "s/^$1:[[:space:]]*\"\{0,1\}\([^\"#]*\)\"\{0,1\}[[:space:]]*\(#.*\)\{0,1\}$/\1/p" \
-    "${SETTINGS}" | head -1 | sed 's/[[:space:]]*$//'
-}
-
-#######################################
-# The address the report goes to: --email, else the setting; none with
-# --no-email.
+# The address the report goes to: --email, else the setting (none when
+# the send_email setting is false); none with --no-email.
 #######################################
 email_to() {
   [[ "${no_email}" == true ]] && return 0
   if [[ -n "${email}" ]]; then
     printf '%s' "${email}"
-  else
-    setting pkg_email_to
+  elif [[ "$(procedure_setting pkg_send_email)" != false ]]; then
+    procedure_setting pkg_email_to
   fi
 }
 
 #######################################
-# The first time: makes your own input/inventory.ini from the example (git
-# ignores it, so your servers never go into the repository).
+# Checks this machine with 1-requirements.sh (quick: no network checks),
+# as every run does. If something is missing, offers to let
+# 1-requirements.sh --install show exactly what it would install and ask
+# before installing anything. Declining stops the run; nothing is changed.
 #######################################
-make_inventory() {
-  [[ "${inventory}" == "${DEFAULT_INVENTORY}" && ! -e "${DEFAULT_INVENTORY}" ]] || return 0
-  [[ -f "${EXAMPLE_INVENTORY}" ]] || return 0
-  cp "${EXAMPLE_INVENTORY}" "${DEFAULT_INVENTORY}" \
-    && echo "Made your list of servers: ${DEFAULT_INVENTORY} (from the example)."
+check_requirements() {
+  local out
+  echo
+  echo "${LINE}"
+  echo " FIRST, THIS MACHINE: the quick checks of step 1 (1-requirements.sh --preflight)"
+  echo "${LINE}"
+  if out="$("${HERE}/1-requirements.sh" --no-network --preflight 2>&1)"; then
+    grep -vE "^${PROCEDURE_TOOL} - requirements on" <<<"${out}" | cat -s
+    return 0
+  fi
+  grep -vE "^${PROCEDURE_TOOL} - requirements on" <<<"${out}" | cat -s
+  echo
+  echo "Something this tool needs is missing on this machine (the [MISS] lines above)."
+  if [[ "${yes}" == true ]]; then
+    die "requirements missing - nothing is installed in an unattended" \
+        "(--yes) run. Run ${HERE}/1-requirements.sh --install first."
+  fi
+  echo "Next: 1-requirements.sh --install checks again (including the network,"
+  echo "which can take a minute or two), then lists exactly what it would"
+  echo "install and how (packages with sudo dnf / apt-get) and asks before"
+  echo "installing anything."
+  procedure_yesno " See what would be installed?" \
+    || die "requirements missing - run stopped, nothing was installed or changed"
+  "${HERE}/1-requirements.sh" --install --preflight \
+    || die "requirements still missing - the run stopped before it started" \
+           "(see the [MISS] lines above)"
 }
 
 #######################################
-# Checks this machine has what the tool needs. With --check: reports each
-# thing and exits.
+# Checks what this run needs besides this machine: servers listed, and,
+# when the report is emailed, an email address and a mail program.
 #######################################
 check_setup() {
   local missing=0
   local to
   local t
-  ok()   { [[ "${check_only}" == true ]] && printf '  [ OK ]  %-18s %s\n' "$1" "$2"; return 0; }
-  note() { [[ "${check_only}" == true ]] && printf '  [NOTE]  %-18s %s\n' "$1" "$2"; return 0; }
-  miss() { printf '  [MISS]  %-18s %s\n' "$1" "$2" >&2; missing=1; }
-  [[ "${check_only}" == true ]] && echo "pkg-version-check - what this machine needs:"
-  for t in ansible-playbook python3 ssh; do
-    if command -v "${t}" >/dev/null; then
-      ok "${t}" "$(command -v "${t}")"
-    else
-      case "${t}" in
-        ansible-playbook) miss "${t}" "install Ansible (RHEL: sudo dnf install ansible-core; Ubuntu: sudo apt install ansible)" ;;
-        python3)          miss "${t}" "install Python 3 (RHEL: sudo dnf install python3; Ubuntu: sudo apt install python3)" ;;
-        ssh)              miss "${t}" "install the SSH client (openssh-clients / openssh-client)" ;;
-      esac
-    fi
-  done
-  # Not needed to start: an ssh-agent or ~/.ssh/config can provide the key.
-  if [[ -e ~/.ssh/id_ed25519 || -e ~/.ssh/id_rsa || -e ~/.ssh/id_ecdsa ]]; then
-    ok "SSH key" "in ~/.ssh/"
-  else
-    note "SSH key" "none in ~/.ssh/ - to make one:  ssh-keygen -t ed25519  (then ssh-copy-id each server)"
-  fi
-  if inventory="$(realpath -e "${inventory}" 2>/dev/null)"; then
+  miss() { printf '  [MISS]  %-29s %s\n' "$1" "$2" >&2; missing=1; }
+  local no_servers=false
+  if [[ -f "${inventory}" ]]; then
+    inventory="$(realpath -e "${inventory}")"
     t="$(grep -cvE '^[[:space:]]*(#|;|\[|$)' "${inventory}")"
-    if (( t > 0 )); then
-      ok "inventory" "${inventory} (${t} server line(s))"
-    else
-      miss "inventory" "no servers listed yet in ${inventory}: one name per line (usage.txt, SETUP)"
+    if (( t == 0 )); then
+      miss "inventory" "no servers listed yet in ${inventory}"
+      no_servers=true
     fi
   else
-    miss "inventory" "file not found"
+    miss "inventory" "file not found: ${inventory}"
   fi
   to="$(email_to)"
   if [[ -n "${to}" ]]; then
-    [[ "${to}" =~ ${EMAIL_RE} ]] && ok "email to" "${to}" \
+    [[ "${to}" =~ ${EMAIL_RE} ]] \
       || miss "email to" "'${to}' does not look like an email address"
-    t="$(setting pkg_sendmail_program)"
-    [[ -x "${t:-/usr/sbin/sendmail}" ]] && ok "sendmail" "${t:-/usr/sbin/sendmail}" \
+    t="$(procedure_setting pkg_sendmail_program)"
+    [[ -x "${t:-/usr/sbin/sendmail}" ]] \
       || miss "sendmail" "${t:-/usr/sbin/sendmail} not found: no email can be sent (use --no-email)"
   fi
-  if [[ "${check_only}" == true ]]; then
-    (( missing )) && { echo "Something is missing: see the [MISS] lines."; exit 1; }
-    echo "All there."
-    echo
-    echo "NEXT, to run it, type:   ${HERE}/pkg-version-check.sh java     (any word in the package names)"
-    exit 0
+  if (( missing )); then
+    if [[ "${no_servers}" == true ]]; then
+      echo >&2
+      echo "NEXT (step 2 of 4), type:   ./2-test-ssh.sh" >&2
+      echo "    (it opens the list of servers for you, then tests SSH to each)" >&2
+    fi
+    die "the run cannot start (the [MISS] lines above)"
   fi
-  (( missing )) && die "something this tool needs is missing (the [MISS] lines above;" \
-                       "./pkg-version-check.sh --check shows it all)"
   if [[ "${yes}" != true && ! -t 0 ]]; then
     die "no terminal to ask questions on - use --yes for unattended runs"
   fi
+  return 0
 }
 
 #######################################
@@ -241,7 +248,7 @@ get_packages() {
   local answer
   local p
   if (( ${#packages[@]} == 0 )); then
-    [[ "${yes}" == true ]] && die "give a word to look for, e.g. ./pkg-version-check.sh -y java"
+    [[ "${yes}" == true ]] && die "give a word to look for, e.g. ./4-run.sh -y java"
     echo
     echo " Which package?  (a word in its name, e.g. java; several: separate them with spaces)"
     while (( ${#packages[@]} == 0 )); do
@@ -284,9 +291,15 @@ find_servers() {
                          ansible 'all:!localhost' -i "${inventory}" \
                          "${limit_option[@]}" --list-hosts 2>/dev/null \
                        | sed -n '/^ *hosts (/d; s/^ \{2,\}//p')
-  (( ${#hosts[@]} > 0 )) \
-    || die "no servers selected - list them in ${inventory}" \
-           "(one name per line; see usage.txt)${limit:+, and check --limit ${limit}}"
+  (( ${#hosts[@]} > 0 )) && return 0
+  if [[ -z "${limit}" ]]; then
+    die "no servers selected - list them in ${inventory}" \
+        "(one name per line; see usage.txt)"
+  fi
+  echo "The names after -l must be written exactly as in ${inventory}," >&2
+  echo "e.g. (the first ones there):" >&2
+  grep -vE '^[[:space:]]*([#;[]|$)' "${inventory}" | awk '{print "    " $1}' | head -n 5 >&2
+  die "no server in ${inventory} matches -l ${limit}"
 }
 
 # Summary lines: " Label        : value", and a continuation line.
@@ -360,10 +373,23 @@ print(json.dumps({"pkg_packages": sys.stdin.read().split(),
   ansible-playbook "${arguments[@]}" "${extra[@]}" "${HERE}/ansible/pkg-version-check.yml"
 }
 
+#######################################
+# One run at a time (a second run started meanwhile stops at once).
+#######################################
+take_lock() {
+  # One run at a time: the lock is held (file descriptor 9) until we exit.
+  exec 9>"${HERE}/.run.lock"
+  flock -n 9 || die "another ${PROCEDURE_TOOL} run is already in progress:" \
+    "wait for it to finish, then type ./4-run.sh again"
+}
+
 main() {
   local rc
+  local report
   parse_options "$@"
-  make_inventory
+  procedure_banner 4 "the run: the package report (4-run.sh)"
+  take_lock
+  check_requirements
   check_setup
   get_packages
   choose_report_folder
@@ -378,8 +404,14 @@ main() {
     echo "and usage.txt, \"WHEN SOMETHING GOES WRONG\"."
   fi
   echo
-  echo "NEXT, to read the report, type:   less ${report_dir}/pkg-version-check-*-${stamp}.txt"
-  echo "    (or open the .html or .pdf next to it; press q to leave less)"
+  report="$(ls "${report_dir}"/pkg-version-check-*-"${stamp}".txt 2>/dev/null | head -n 1)"
+  if [[ -n "${report}" ]]; then
+    echo "NEXT, to read the report, type:   less -S ${report}"
+    echo "    (press q to leave less; the .html and .pdf are next to it)"
+  else
+    echo "No report was written: see the messages above, and the log in"
+    echo "${report_dir}/. usage.txt, \"WHEN SOMETHING GOES WRONG\", can help."
+  fi
   exit "${rc}"
 }
 

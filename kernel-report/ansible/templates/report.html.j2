@@ -8,7 +8,7 @@
       Run Summary, Summary (one line per server), then one part per server.
     The rows come from templates/rows.j2 (kr_rows), sorted and numbered. -#}
 {%- set rows = kr_rows -%}
-{%- set customer = report_customer_name | default('') | trim -%}
+{%- set customer = kernel_customer_name | default('') | trim -%}
 {%- set failed = rows | rejectattr('ok') | list | length -%}
 {%- set H2 = 'font-size:16px;font-weight:600;margin:28px 0 10px;padding:7px 12px;background:#0f4c99;color:#ffffff' -%}
 {%- set H3 = 'font-size:13px;font-weight:600;margin:20px 0 6px;padding:5px 12px;background:#e8f0fa;color:#0f4c99;border-left:3px solid #0f4c99' -%}
@@ -50,9 +50,12 @@
 <h2 style="{{ H2 }}">Run Summary</h2>
 <table style="{{ TABLE }}">
 {% if customer %}{{ fact('Prepared for', customer | e) }}{% endif %}
-{{ fact('Generated', report_time | e) }}
-{{ fact('Times', 'all dates and times are in time zone ' ~ (report_tz | e)) }}
-{{ fact('Playbook', ansible_play_name | e) }}
+{{ fact('Date', kr_started_at[:10] | e) }}
+{{ fact('Started', kr_started_at[11:] | e) }}
+{{ fact('Finished', (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time) | e) }}
+{{ fact('Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')) }}
+{{ fact('Times', 'all dates and times are in time zone ' ~ (kernel_tz | e)) }}
+{{ fact('Systems', kr_systems | e) }}
 {{ fact('Servers checked', rows | length) }}
 {{ fact('Performed by', kr_user | e) }}
 {{ fact('Ansible host', kr_controller | e) }}
@@ -75,7 +78,7 @@
 <td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if r.locked else (';' ~ MUTED if r.lock == 'n/a' else '') }}">{{ r.lock | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ r.kern | e }}</td>
 {% else %}
-<td style="{{ TD }}" colspan="6">{{ label('FAILED', '#cc2130') }} <span style="{{ MUTED }}">host was unreachable or a step failed</span></td>
+<td style="{{ TD }}" colspan="6">{{ label('FAILED' if r.reached else 'UNREACHABLE', '#cc2130') }} <span style="{{ MUTED }}">{{ ('a step failed (see the log)' if r.reached else (r.problem or 'no answer')) | e }}</span></td>
 {% endif %}
 </tr>
 {% endfor %}
@@ -108,7 +111,7 @@
 </table>
 {% else %}
 <table style="{{ TABLE }}">
-{{ fact('Status', '<span style="color:#cc2130">FAILED - host was unreachable or a step failed.</span>') }}
+{{ fact('Status', '<span style="color:#cc2130">' ~ ((('UNREACHABLE - ' ~ (r.problem or 'no answer')) if not r.reached else 'FAILED - a step failed (see the log)') | e) ~ '</span>') }}
 {{ fact('Why', 'The error is in the log' ~ ((': <span style="' ~ MONO ~ '">' ~ (kernel_report_log | e) ~ '</span>') if kernel_report_log | default('') else ' (the ansible-playbook output).')) }}
 </table>
 {% endif %}

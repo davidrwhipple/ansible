@@ -14,18 +14,17 @@
 #   It checks each host's OS first, then runs only the steps for that OS.
 #   At the end it writes one report, covering every host, on the machine
 #   running Ansible: kernel-report-all-YYYYMMDD-HHMMSS.txt / .html / .pdf,
-#   and emails it if report_email_to is set (tasks/report.yml).
+#   and emails it if kernel_email_to is set (tasks/report.yml).
 #
-#   The same steps also exist as one playbook per OS:
-#       kernel_report_rhel.yml, kernel_report_ubuntu.yml
+#   4-run.sh --rhel / --ubuntu: only that OS's servers are in the report.
 #
 # ROOT / SUDO:
 #   NOT needed. Every command used here can be run by a normal user.
 #   That is why "become: false" is set below.
 #
 # HOW TO RUN: with the run script, one folder up (see usage.txt):
-#   ../kernel-report.sh
-#   ../kernel-report.sh -l <hostname>        (only that host)
+#   ../4-run.sh
+#   ../4-run.sh -l <hostname>        (only that host)
 #
 #   By hand, in this folder (ansible.cfg here reads ../input/inventory.ini;
 #   the report then goes to /tmp):
@@ -33,28 +32,67 @@
 # =====================================================================
 
 - name: Kernel update report (RHEL, Ubuntu)
-  hosts: all
+  hosts: all:!localhost
   become: false          # No sudo / root needed
   # Show every date and time in one time zone, whatever zone each host
-  # itself is set to: report_tz in settings/settings.yml (or for one run:
-  # -e report_tz=Europe/London). uptime, date, rpm, dnf and stat all print
+  # itself is set to: kernel_tz in settings/settings.yml (or for one run:
+  # -e kernel_tz=Europe/London). uptime, date, rpm, dnf and stat all print
   # their times in the zone named by TZ; each time is stamped with it.
-  vars:
-    kernel_report_os: all     # in the report's file name
   environment:
-    TZ: "{{ report_tz }}"
-  gather_facts: true     # Collects basic facts such as OS version and running kernel
+    TZ: "{{ kernel_tz }}"
+  # Facts are gathered by the first task below, so that a server that does
+  # not answer is noted (UNREACHABLE in the report) instead of stopping
+  # the run: the report is always written, even if no server answers.
+  gather_facts: false
+  ignore_unreachable: true
 
   tasks:
 
     # -----------------------------------------------------------------
-    # STEP 0: Find out which OS this host runs.
-    #
-    #   Ansible's gathered facts give the OS family:
-    #     RedHat  = RHEL (and its rebuilds)
-    #     Debian  = Ubuntu
-    #   Any other OS is stopped here and shows as FAILED in the summary file.
+    # START: note the servers in this run and the start time, for the
+    #   report.
     # -----------------------------------------------------------------
+    #   run_once: worked out once, and given to every server in the run.
+    - name: "Start - Note the servers and the start time"
+      ansible.builtin.set_fact:
+        kr_servers: "{{ ansible_play_hosts_all }}"
+        kr_started_epoch: "{{ lookup('pipe', 'date +%s') }}"
+        kr_started: "{{ lookup('pipe', 'TZ=' ~ kernel_tz ~ \" date '+%Y-%m-%d %H:%M:%S %Z'\") }}"
+      run_once: true
+
+    # -----------------------------------------------------------------
+    # CONNECT: log in and gather the facts (OS, running kernel).
+    #   A server that does not answer is noted and stops here.
+    # -----------------------------------------------------------------
+    - name: "Connect - Log in and learn the OS"
+      ansible.builtin.setup:
+      register: result_setup
+      ignore_errors: true
+
+    - name: "Connect - Note whether the server answered"
+      ansible.builtin.set_fact:
+        kr_reachable: "{{ not (result_setup.unreachable | default(false)) and result_setup is not failed }}"
+        kr_problem: "{{ ((result_setup.msg | default('no answer') | string | trim).split('\\n') | first) if (result_setup.unreachable | default(false)) or result_setup is failed else '' }}"
+
+    - name: "Connect - Stop here for a server that did not answer"
+      ansible.builtin.meta: end_host
+      when: not kr_reachable | bool
+
+    # -----------------------------------------------------------------
+    # ONLY ONE OS: 4-run.sh --rhel / --ubuntu sets kernel_report_os.
+    #   A server running the other OS is left out of the report.
+    # -----------------------------------------------------------------
+    - name: "Only one OS - Leave out servers running another OS"
+      ansible.builtin.set_fact:
+        kr_other_os: true
+      when: >-
+        (kernel_report_os == 'rhel' and ansible_os_family != 'RedHat') or
+        (kernel_report_os == 'ubuntu' and ansible_os_family != 'Debian')
+
+    - name: "Only one OS - Stop here for those servers"
+      ansible.builtin.meta: end_host
+      when: kr_other_os | default(false) | bool
+
     - name: "Step 0 - Check the OS is one this playbook supports"
       ansible.builtin.assert:
         that: ansible_os_family in ['RedHat', 'Debian']
@@ -68,10 +106,16 @@
       when: ansible_os_family == "RedHat"
       block:
 
-        # Same command by hand: rpm -q kernel --last
-        # "--last" sorts by install date (newest first) and shows the date.
+        # Like "rpm -q kernel --last" (newest first, with the install date),
+        # but with the date written like every other date in the report:
+        # YYYY-MM-DD HH:MM:SS ZONE.
         - name: "RHEL Step 1 - Get installed kernels sorted by install date"
-          ansible.builtin.command: rpm -q kernel --last
+          ansible.builtin.shell: |
+            set -o pipefail
+            rpm -q kernel --qf '%{INSTALLTIME} %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' \
+              | sort -rn | while read -r t n; do
+                  echo "$n  $(date -d "@$t" '+%Y-%m-%d %H:%M:%S %Z')"
+                done
           register: kernel_history
           changed_when: false        # Read-only command; it changes nothing
 
@@ -165,8 +209,9 @@
             rpt_dnf_detail: >-
               {{ 'no dnf history readable; newest package install from rpm'
                  if last_dnf.stdout.split('|')[1] == 'rpm'
-                 else 'transaction ' ~ last_dnf.stdout.split('|')[1] ~ ', "' ~ last_dnf.stdout.split('|')[2]
-                      ~ '", ' ~ last_dnf.stdout.split('|')[3] ~ ' packages' }}
+                 else 'transaction ' ~ last_dnf.stdout.split('|')[1]
+                      ~ ((', "' ~ last_dnf.stdout.split('|')[2] ~ '"') if last_dnf.stdout.split('|')[2] | trim else '')
+                      ~ ', ' ~ last_dnf.stdout.split('|')[3] ~ ' packages' }}
             rpt_locked: "{{ kernel_lock.stdout != 'no' }}"
             rpt_locked_why: "{{ '' if kernel_lock.stdout == 'no' else kernel_lock.stdout }}"
 
@@ -284,16 +329,27 @@
           - "Last 3 kernel updates (newest first) and install dates:"
           - "{{ rpt_kernels }}"
 
-    # -----------------------------------------------------------------
-    # STEP C: Write the report (text, web page, PDF) and email it.
-    #
-    #   tasks/report.yml does it, the same for every playbook:
-    #   - "run_once: true"         = once for the whole run, not once per host
-    #   - "delegate_to: localhost" = on the machine RUNNING Ansible (not on
-    #                                 the hosts being checked)
-    #   Hosts that could not be reached or failed are listed as FAILED.
-    # -----------------------------------------------------------------
-    - name: "Step C - Write the report and email it"
+
+
+# =====================================================================
+# THE REPORT: on the machine running Ansible (never on the servers).
+#   tasks/report.yml writes it (text, web page, PDF) and emails it.
+#   A separate play, so it runs even when no server answered: those
+#   are listed as UNREACHABLE, servers where a step failed as FAILED.
+# =====================================================================
+- name: Kernel update report - write the report
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    # The servers' notes from the first play (every server has the same).
+    - name: "Report - Take the run's server list and start time"
+      ansible.builtin.set_fact:
+        kr_servers: "{{ kr_first.kr_servers | default([]) }}"
+        kr_started_epoch: "{{ kr_first.kr_started_epoch | default(lookup('pipe', 'date +%s')) }}"
+        kr_started: "{{ kr_first.kr_started | default(lookup('pipe', 'TZ=' ~ kernel_tz ~ \" date '+%Y-%m-%d %H:%M:%S %Z'\")) }}"
+      vars:
+        kr_first: "{{ groups['all'] | map('extract', hostvars) | selectattr('kr_servers', 'defined') | first | default({}) }}"
+
+    - name: "Report - Write the report and email it"
       ansible.builtin.import_tasks: tasks/report.yml
-      run_once: true
-      delegate_to: localhost

@@ -13,13 +13,16 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/checks-lib.sh"
 check_options "$@"
 
+# The program that sends email: patch_sendmail_program in settings/settings.yml.
+SENDMAIL="$(procedure_setting "${inventory}" patch_sendmail_program /usr/sbin/sendmail)"
+
 echo "Email"
-if [[ ! -x /usr/sbin/sendmail ]]; then
-  warn "email" "not available here (no /usr/sbin/sendmail) - reports are" \
+if [[ ! -x "${SENDMAIL}" ]]; then
+  warn "email" "not available here (no ${SENDMAIL}) - reports are" \
     "saved as files, not emailed"
   check_done
 fi
-ok "sendmail" "/usr/sbin/sendmail"
+ok "sendmail" "${SENDMAIL}"
 # Emails waiting on this machine: email may not be leaving it.
 if command -v mailq >/dev/null 2>&1; then
   waiting="$(mailq 2>/dev/null \

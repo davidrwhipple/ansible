@@ -11,16 +11,19 @@
     {'text': word, 'color': ..., 'bold': true}.
     (Jinja rule: lists that a loop adds to live in a "namespace".) -#}
 {%- set rows = kr_rows -%}
-{%- set customer = report_customer_name | default('') | trim -%}
+{%- set customer = kernel_customer_name | default('') | trim -%}
 {%- set failed = rows | rejectattr('ok') | list | length -%}
 {%- set doc = namespace(blocks=[]) -%}
 
 {#- ---- Run Summary ---- -#}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Run Summary'},
       {'type': 'pairs', 'rows': ([['Prepared for', {'text': customer, 'bold': true}]] if customer else []) + [
-        ['Generated', report_time],
-        ['Times', 'all dates and times are in time zone ' ~ report_tz],
-        ['Playbook', ansible_play_name],
+        ['Date', kr_started_at[:10]],
+        ['Started', kr_started_at[11:]],
+        ['Finished', (report_time[11:] if report_time[:10] == kr_started_at[:10] else report_time)],
+        ['Duration', kr_run_seconds ~ ' second' ~ ('' if kr_run_seconds | int == 1 else 's')],
+        ['Times', 'all dates and times are in time zone ' ~ kernel_tz],
+        ['Systems', kr_systems],
         ['Servers checked', rows | length | string],
         ['Performed by', kr_user],
         ['Ansible host', kr_controller],
@@ -62,7 +65,7 @@
       {'type': 'table', 'columns': ['#', 'Kernel', 'Installed'], 'rows': acc.rows}] -%}
 {%- else -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'pairs', 'rows': [
-      ['Status', {'text': 'FAILED - host was unreachable or a step failed.', 'color': 'bad', 'bold': true}],
+      ['Status', {'text': (('UNREACHABLE - ' ~ (r.problem or 'no answer')) if not r.reached else 'FAILED - a step failed (see the log)'), 'color': 'bad', 'bold': true}],
       ['Why', 'The error is in the log' ~ ((': ' ~ kernel_report_log) if kernel_report_log | default('') else ' (the ansible-playbook output).')]]}] -%}
 {%- endif -%}
 {%- endfor -%}

@@ -9,7 +9,7 @@
 #
 # Usage: ./6-dry-run.sh [the same options as 7-run.sh]
 #   e.g.  ./6-dry-run.sh                     all servers in input/inventory.ini
-#         ./6-dry-run.sh -l app01,db01       only these servers
+#         ./6-dry-run.sh -l app01.example.com,db01.example.com       only these servers
 #         ./6-dry-run.sh -h                  all the options
 #
 # It runs:  7-run.sh --dry-run [your options]

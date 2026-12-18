@@ -20,51 +20,70 @@
 
 # The time zone every date and time in the report is shown in, whatever
 # zone each server is set to. The default is the zone of this machine.
-# To pick one, e.g.:   report_tz: "America/Los_Angeles"
-report_tz: "{{ lookup('pipe', 'timedatectl show -p Timezone --value 2>/dev/null || echo UTC') or 'UTC' }}"
+# To pick one, e.g.:   kernel_tz: "America/Los_Angeles"
+kernel_tz: "{{ lookup('pipe', 'timedatectl show -p Timezone --value 2>/dev/null || echo UTC') or 'UTC' }}"
 
 
 # The customer (organization) the servers belong to, e.g. "Acme Corp".
 # Shown as "Prepared for" at the top of the report, in the web page and PDF
 # headers, and in the email subject. "" = not shown.
-report_customer_name: ""
+kernel_customer_name: ""
 
 
 # ==========================================================================
 #  EMAIL
 # ==========================================================================
 
+# Send the report by email: true = yes, false = only save it (also as a
+# .eml file). --email ADDR on the command line sends it anyway.
+kernel_send_email: true
+
 # Email the report (PDF, web page and text) to this address after every
 # run, e.g. "ops@example.com". "" = do not email (unless --email is given).
 # --email ADDR sends to ADDR instead; --no-email sends nothing.
-report_email_to: ""
+kernel_email_to: ""
 
 # Also send a copy to these addresses. For example: ["boss@example.com"]
-report_email_cc: []
+kernel_email_cc: []
 
 # The name and address the email comes from.
-report_email_from_name: "kernel-report"
-report_email_from: "kernel-report@{{ lookup('pipe', 'hostname -f 2>/dev/null || hostname') }}"
+kernel_email_from_name: "kernel-report"
+kernel_email_from: "kernel-report@{{ lookup('pipe', 'hostname -f 2>/dev/null || hostname') }}"
 
 # The program that sends the email (this machine must be able to send mail).
-report_sendmail_program: /usr/sbin/sendmail
+kernel_sendmail_program: /usr/sbin/sendmail
+
+
+# ==========================================================================
+#  SSH
+# ==========================================================================
+
+# Seconds to wait for a server to answer SSH.
+kernel_ssh_timeout_seconds: 30
 
 
 # ==========================================================================
 #  SET BY THE TOOL  -  do not change these here
 # ==========================================================================
 
-# Where the report is written. kernel-report.sh sets it to the
+# Where the report is written. 4-run.sh sets it to the
 # report folder; /tmp only when a playbook is run by hand.
 kernel_report_folder: /tmp
 
-# The date and time in the report's file name. Set by kernel-report.sh.
-kernel_report_stamp: "{{ lookup('pipe', 'TZ=' ~ report_tz ~ ' date +%Y%m%d-%H%M%S') }}"
+# The date and time in the report's file name. Set by 4-run.sh.
+kernel_report_stamp: "{{ lookup('pipe', 'TZ=' ~ kernel_tz ~ ' date +%Y%m%d-%H%M%S') }}"
 
 # The run's log, named in the report for servers that FAILED. Set by
-# kernel-report.sh.
+# 4-run.sh.
 kernel_report_log: ""
+
+# Which servers: all, rhel or ubuntu (4-run.sh --rhel / --ubuntu). With
+# rhel or ubuntu, servers running the other OS are left out of the report.
+kernel_report_os: all
 
 # A server's IP address: "ip=" on its line in input/inventory.ini.
 # (An ansible_host= on a server's line still works, and wins.)
 ansible_host: "{{ ip | default(inventory_hostname) }}"
+
+# How long to wait for SSH: kernel_ssh_timeout_seconds above.
+ansible_timeout: "{{ kernel_ssh_timeout_seconds }}"

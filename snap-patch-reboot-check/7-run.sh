@@ -24,7 +24,7 @@
 #       --last NAME        requester's last name   } given (required with
 #       --email ADDR       requester's email       } --yes, unless the
 #                                                    request file has them)
-#   -l, --limit NAMES      only these servers, e.g. -l web01,web02
+#   -l, --limit NAMES      only these servers, e.g. -l web01.example.com,web02.example.com
 #   -n, --dry-run          read-only: checks, update preview, snapshot space
 #                          check; no snapshot, update or reboot
 #   -y, --yes              no questions (for cron / unattended runs)
@@ -104,26 +104,41 @@ usage() {
 # Arguments:
 #   The command line (see the file header).
 #######################################
+# An option like -l must have a value after it.
+need_value() {
+  if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+    echo "Option $1 needs a value after it (see the examples:   ./${0##*/} --help)" >&2
+    exit 2
+  fi
+}
+
 parse_options() {
   while (( $# > 0 )); do
     case "$1" in
-      -i|--inventory)       inventory="$2"; shift ;;
-      -r|--request)         request="$2"; shift ;;
-      -l|--limit)           limit="$2"; shift ;;
-      --first)              first="$2"; shift ;;
-      --last)               last="$2"; shift ;;
-      --email)              email="$2"; shift ;;
-      -o|--reports)         report_base="$2"; shift ;;
+      -i|--inventory)       need_value "$@"; inventory="$2"; inventory_given=1; shift ;;
+      -r|--request)         need_value "$@"; request="$2"; request_given=1; shift ;;
+      -l|--limit)           need_value "$@"; limit="$2"; shift ;;
+      --first)              need_value "$@"; first="$2"; shift ;;
+      --last)               need_value "$@"; last="$2"; shift ;;
+      --email)              need_value "$@"; email="$2"; shift ;;
+      -o|--reports)         need_value "$@"; report_base="$2"; report_base_given=1; shift ;;
       -n|--dry-run)         dry_run=true ;;
       -y|--yes)             yes=true ;;
       -K|--ask-become-pass) ask_password=true ;;
       --no-email)           send_email=false ;;
       -h|--help)            usage; exit 0 ;;
       --)                   shift; extra=("$@"); break ;;
-      *)  echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
+      *)  echo "Unknown option: $1 - to see every option, type:   ./${0##*/} --help" >&2; exit 2 ;;
     esac
     shift
   done
+  # The next step must use the same servers: procedure_next keeps these.
+  [[ -n "${inventory_given:-}" ]] && printf -v PROCEDURE_KEEP_I -- '-i %q' "${inventory}"
+  PROCEDURE_KEEP_RUN=""
+  [[ -n "${limit}" ]] && printf -v PROCEDURE_KEEP_RUN -- '%s-l %q ' "${PROCEDURE_KEEP_RUN}" "${limit}"
+  [[ -n "${request_given:-}" ]] && printf -v PROCEDURE_KEEP_RUN -- '%s-r %q ' "${PROCEDURE_KEEP_RUN}" "${request}"
+  [[ -n "${report_base_given:-}" ]] && printf -v PROCEDURE_KEEP_RUN -- '%s-o %q ' "${PROCEDURE_KEEP_RUN}" "${report_base}"
+  PROCEDURE_KEEP_RUN="${PROCEDURE_KEEP_RUN% }"
 }
 
 #######################################
@@ -199,8 +214,8 @@ from_request() {
 # Checks the files and tools, and that only one run is going at a time.
 #######################################
 check_setup() {
-  inventory="$(realpath -e "${inventory}" 2>/dev/null)" \
-    || die "inventory file not found"
+  [[ -f "${inventory}" ]] || die "inventory file not found: ${inventory}"
+  inventory="$(realpath -e "${inventory}")"
   if [[ -e "${request}" ]]; then
     request="$(realpath -e "${request}")"
     jq empty "${request}" 2>/dev/null || die "${request} is not valid JSON"
@@ -216,7 +231,8 @@ check_setup() {
 
   # One run at a time: the lock is held (file descriptor 9) until we exit.
   exec 9>"${HERE}/.run.lock"
-  flock -n 9 || die "another snap-patch-reboot-check run is already in progress"
+  flock -n 9 || die "another snap-patch-reboot-check run is already in progress:" \
+    "wait for it to finish, then type the same command again"
 }
 
 #######################################
@@ -508,7 +524,7 @@ next_step() {
   elif [[ "${dry_run}" == true ]]; then
     echo
     echo "Read the practice report. If it looks right:"
-    procedure_next 7 "" "the real run; give it the same options you gave here, if any"
+    procedure_next 7 "" "the real run, on the same servers"
   else
     echo
     echo "Done. Next time you patch: step 6 (practice), then step 7."
@@ -533,7 +549,7 @@ main() {
   run_playbook
   rc=$?
   echo
-  echo "Log and reports: ${report_dir}/"
+  echo "Reports and log: ${report_dir}/"
   next_step "${rc}"
   exit "${rc}"
 }

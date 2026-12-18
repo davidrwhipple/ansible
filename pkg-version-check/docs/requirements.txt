@@ -1,14 +1,15 @@
 # requirements.txt - what pkg-version-check needs.
 #
-# To check this machine:
-#     ./pkg-version-check.sh --check
+# To check this machine, and install what is missing:
+#     ./1-requirements.sh           (check only)
+#     ./1-requirements.sh --install   (install; asks first)
 #
 # These are SYSTEM packages and tools, not pip packages. The only Python
 # involved is the one Ansible itself uses (installed with ansible-core on the
 # Ansible host, and the OS's built-in python on the servers).
 #
 # ============================================================================
-# ANSIBLE HOST - the Linux machine you run ./pkg-version-check.sh on
+# ANSIBLE HOST - the Linux machine you run ./4-run.sh on
 #   RHEL 8, 9, 10 (and Rocky, AlmaLinux, Oracle Linux, CentOS Stream), or Ubuntu
 # ============================================================================
 #
@@ -25,7 +26,7 @@
 # package / tool      version          used for
 ansible-core          >= 2.12          # runs the playbook (tested with 2.16)
 python3               >= 3.6           # the Python that runs Ansible (comes with ansible-core). It also
-                                       #   writes the run settings (pkg-version-check.sh) and draws the
+                                       #   writes the run settings (4-run.sh) and draws the
                                        #   PDF report (lib/make-pdf.py, standard Python only - nothing
                                        #   extra). If the PDF cannot be made, the text and HTML reports
                                        #   are still written, with a warning.

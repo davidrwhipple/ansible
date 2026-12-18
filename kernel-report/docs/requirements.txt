@@ -1,14 +1,15 @@
 # requirements.txt - what kernel-report needs.
 #
-# To check this machine:
-#     ./kernel-report.sh --check
+# To check this machine, and install what is missing:
+#     ./1-requirements.sh           (check only)
+#     ./1-requirements.sh --install   (install; asks first)
 #
 # These are SYSTEM packages and tools, not pip packages. The only Python
 # involved is the one Ansible itself uses (installed with ansible-core on the
 # Ansible host, and the OS's built-in python on the servers).
 #
 # ============================================================================
-# ANSIBLE HOST - the Linux machine you run ./kernel-report.sh on
+# ANSIBLE HOST - the Linux machine you run ./4-run.sh on
 #   RHEL 8, 9, 10 (and Rocky, AlmaLinux, Oracle Linux, CentOS Stream), or Ubuntu
 # ============================================================================
 #
@@ -25,7 +26,7 @@
 # package / tool      version          used for
 ansible-core          >= 2.12          # runs the playbooks (tested with 2.16)
 python3               >= 3.6           # the Python that runs Ansible (comes with ansible-core). It also
-                                       #   writes the run settings (kernel-report.sh) and draws the PDF
+                                       #   writes the run settings (4-run.sh) and draws the PDF
                                        #   report (lib/make-pdf.py, standard Python only - nothing extra).
                                        #   If the PDF cannot be made, the text and HTML reports are still
                                        #   written, with a warning.
@@ -33,7 +34,7 @@ openssh-clients                        # ssh to the servers (Ubuntu: openssh-cli
 coreutils                              # base64, date, realpath (normally already installed)
 systemd                                # timedatectl: this machine's time zone for the report (without it: UTC)
 # Email: OPTIONAL, and not set up by this tool. If /usr/sbin/sendmail works on
-#   this machine, the report is emailed (--email ADDR, or report_email_to in
+#   this machine, the report is emailed (--email ADDR, or kernel_email_to in
 #   settings/settings.yml); if not, the email is saved as a .eml file next to
 #   the report.
 

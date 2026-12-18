@@ -23,6 +23,10 @@ readonly PROCEDURE_STEPS=(
   "6-dry-run.sh|practice run: changes nothing"
   "7-run.sh|the real run: snapshot, update, reboot, check"
 )
+# The steps that take -i FILE (the list of servers), and the runs, which
+# also take -l, -r and -o: procedure_next keeps those options for them.
+readonly PROCEDURE_SERVER_STEPS="3 4 5 6 7"
+readonly PROCEDURE_RUN_STEPS="6 7"
 # The ansible folder: its group_vars/all.yml is settings/settings.yml.
 PROCEDURE_ANSIBLE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../ansible" && pwd)"
 readonly PROCEDURE_ANSIBLE
@@ -98,8 +102,19 @@ procedure_next() {
   local options="${2:-}"
   local note="${3:-}"
   local script="${PROCEDURE_STEPS[step - 1]%%|*}"
+  local keep=""
+  # The options that chose the servers in this step (-i FILE, and for the
+  # runs -l / -r / -o) are kept: the next step must use the same servers.
+  [[ " ${PROCEDURE_SERVER_STEPS} " == *" ${step} "* ]] && keep="${PROCEDURE_KEEP_I:-}"
+  [[ " ${PROCEDURE_RUN_STEPS} " == *" ${step} "* ]] \
+    && keep="${keep:+${keep} }${PROCEDURE_KEEP_RUN:-}"
+  options="${keep}${keep:+${options:+ }}${options}"
+  # Typed in another folder: the script's full path ("./" would not find it).
+  local where="./"
+  [[ "$(pwd -P)" == "$(cd "${PROCEDURE_ANSIBLE}/.." && pwd -P)" ]] \
+    || where="$(cd "${PROCEDURE_ANSIBLE}/.." && pwd)/"
   echo
-  echo "NEXT (step ${step} of ${#PROCEDURE_STEPS[@]}), type:   ./${script}${options:+ ${options}}"
+  echo "NEXT (step ${step} of ${#PROCEDURE_STEPS[@]}), type:   ${where}${script}${options:+ ${options}}"
   [[ -n "${note}" ]] && echo "    (${note})"
   return 0
 }

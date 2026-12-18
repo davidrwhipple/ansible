@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-make-pdf.py - draw the snap-patch-reboot-check report as a PDF,
-in blue and white.
+make-pdf.py - draw a tool's report as a PDF, in blue and white.
+(The same program in snap-patch-reboot-check, pkg-version-check and
+kernel-report: their reports look alike.)
 
     python3 make-pdf.py REPORT.json REPORT.pdf
 
@@ -12,7 +13,7 @@ REPORT.json says WHAT to draw (it is written by templates/report-pdf.json.j2);
 this script only decides HOW it looks. The file is:
 
     {
-      "title":    "Snap / Patch / Reboot / Check report",
+      "title":    "Package Version Report"   (the report's name),
       "subtitle": "2026-12-15 15:00  -  DRY RUN",
       "footer":   "text at the bottom left of every page",
       "blocks":   [ ...one entry per thing on the page, top to bottom... ]
@@ -26,6 +27,10 @@ Each block has a "type":
     {"type": "pairs",  "rows": [["Label", CELL], ...]}
         labels on the left, values on the right
     {"type": "table",  "columns": ["A", "B"], "rows": [[CELL, CELL], ...]}
+    {"type": "label",  "text": "...", "tone": "good"}
+        a heading inside a sub-section (e.g. one per package group): bold
+        words on a pale band with a coloured edge; tone good (green), bad
+        (red), warn (amber), or none (blue words, a thin blue line under)
     {"type": "text",   "text": "...", "color": "..."}
         a paragraph (color is optional)
     {"type": "bullets","items": ["...", ...], "color": "..."}
@@ -72,6 +77,7 @@ SCALES = [
     0.62,
     0.58,
 ]  # tried in this order; smaller than 0.58 is too hard to read
+FLOW_BELOW = 0.8  # pkg-version-check: smaller than this, flow over pages instead
 
 # Colours as red, green, blue from 0 to 1.
 COLORS = {
@@ -89,6 +95,10 @@ COLORS = {
     "warn": (0.780, 0.480, 0.000),  # WARNING
     "bad": (0.800, 0.130, 0.180),  # FAILED
     "grey": (0.450, 0.450, 0.500),  # STOPPED / not run
+    # pale bands behind a "label" (good / bad / warn)
+    "good_light": (0.914, 0.965, 0.933),
+    "bad_light": (0.988, 0.922, 0.925),
+    "warn_light": (0.992, 0.953, 0.886),
 }
 
 # The three fonts every PDF reader has built in (nothing has to be embedded).
@@ -452,6 +462,24 @@ class Document:
         self.write(MARGIN + 6, self.y - 10, text, "bold", 8.5, "brand")
         self.y -= 18
 
+    def label(self, text, tone=None, size=8.5):
+        """A heading inside a sub-section. With a tone (good, bad, warn):
+        bold words in that colour on a pale band with a coloured left edge;
+        without: bold blue words, a thin blue line under them."""
+        self.need(size + 40)  # keep it with at least the first lines under it
+        self.y -= 4
+        if tone in ("good", "bad", "warn"):
+            height = size + 7
+            self.rect(MARGIN, self.y - height, CONTENT_WIDTH, height, tone + "_light")
+            self.rect(MARGIN, self.y - height, 3, height, tone)
+            self.write(MARGIN + 8, self.y - size - 2.5, text, "bold", size, tone)
+            self.y -= height + 3
+            return
+        self.write(MARGIN, self.y - size, text, "bold", size, "brand")
+        self.y -= size + 3
+        self.hline(MARGIN, self.y, CONTENT_WIDTH, "brand")
+        self.y -= 4
+
     def text(self, text, color="ink", size=8):
         """A wrapped paragraph."""
         for line in wrap(text, "regular", size, CONTENT_WIDTH):
@@ -747,16 +775,20 @@ def main():
             sections[-1].append(block)
 
     # Draw each section on a new page; if it runs onto a second page, throw
-    # that attempt away and draw it again a little smaller.
+    # that attempt away and draw it again a little smaller. A section too
+    # long to fit on one page even at FLOW_BELOW (e.g. a server with 100
+    # packages) is drawn at normal size instead, over as many pages as it
+    # needs: easier to read than a tiny page.
     for section in sections:
-        for k in SCALES:
+        for k in SCALES + [None]:
             mark = len(doc.pages)
-            doc.k = k
-            set_scale(k)
+            flow = k is None or k < FLOW_BELOW
+            doc.k = 1.0 if flow else k
+            set_scale(doc.k)
             doc.new_page()
             draw(doc, section)
-            if len(doc.pages) == mark + 1 or k == SCALES[-1]:
-                break  # fits on one page (or smallest size reached)
+            if flow or len(doc.pages) == mark + 1:
+                break  # fits on one page, or flows over several at normal size
             del doc.pages[mark:]
             del doc.scales[mark:]
     doc.save(sys.argv[2])
@@ -796,6 +828,8 @@ def draw_block(doc, block, kind):
     elif kind == "table":
         if block.get("rows"):
             doc.table(block.get("columns", []), block["rows"])
+    elif kind == "label":
+        doc.label(block.get("text", ""), block.get("tone"))
     elif kind == "text":
         doc.text(block.get("text", ""), block.get("color", "ink"))
     elif kind == "bullets":

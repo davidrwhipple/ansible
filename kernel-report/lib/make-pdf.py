@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-make-pdf.py - draw the kernel-report report as a PDF, in blue and white.
-(The same program as pkg-version-check's lib/make-pdf.py: the reports of
-the tools look alike.)
+make-pdf.py - draw a tool's report as a PDF, in blue and white.
+(The same program in snap-patch-reboot-check, pkg-version-check and
+kernel-report: their reports look alike.)
 
     python3 make-pdf.py REPORT.json REPORT.pdf
 
@@ -13,7 +13,7 @@ REPORT.json says WHAT to draw (it is written by templates/report-pdf.json.j2);
 this script only decides HOW it looks. The file is:
 
     {
-      "title":    "Kernel Update Report",
+      "title":    "Package Version Report"   (the report's name),
       "subtitle": "2026-12-15 15:00  -  DRY RUN",
       "footer":   "text at the bottom left of every page",
       "blocks":   [ ...one entry per thing on the page, top to bottom... ]
@@ -77,7 +77,7 @@ SCALES = [
     0.62,
     0.58,
 ]  # tried in this order; smaller than 0.58 is too hard to read
-FLOW_BELOW = 0.8  # smaller than this, flow over pages instead
+FLOW_BELOW = 0.8  # pkg-version-check: smaller than this, flow over pages instead
 
 # Colours as red, green, blue from 0 to 1.
 COLORS = {

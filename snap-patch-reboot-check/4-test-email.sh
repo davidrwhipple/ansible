@@ -2,7 +2,8 @@
 #
 # 4-test-email.sh - PROCEDURE STEP 4 OF 7: test email.
 #
-# The reports are emailed with this machine's sendmail (/usr/sbin/sendmail).
+# The reports are emailed with this machine's sendmail (/usr/sbin/sendmail,
+# or the program named in settings/settings.yml).
 # This tool does not set email up: either it already works on this machine,
 # or there is none. This step finds out which:
 #   - sendmail is here: it sends a test email to the address you type, and
@@ -23,7 +24,9 @@ readonly HERE
 # shellcheck source=lib/checks-lib.sh
 . "${HERE}/lib/checks-lib.sh"
 check_options "$@"
-readonly SENDMAIL=/usr/sbin/sendmail
+# The program that sends email: patch_sendmail_program in settings/settings.yml.
+SENDMAIL="$(procedure_setting "${inventory}" patch_sendmail_program /usr/sbin/sendmail)"
+readonly SENDMAIL
 
 #######################################
 # Says what happens without email, and ends the step.

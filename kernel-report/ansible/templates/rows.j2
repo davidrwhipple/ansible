@@ -1,8 +1,11 @@
 {#- One row per server, for every report (text, HTML, PDF), as JSON.
     tasks/report.yml reads it into kr_rows.
 
-    - Servers that could not be reached, or where a step failed, have no
-      rpt_* results: they are listed as FAILED (ok = false).
+    - The servers are the ones this run checked (kr_servers, noted by the
+      first task); with --rhel / --ubuntu, servers running the other OS
+      are left out (kr_other_os).
+    - Servers that could not be reached (UNREACHABLE), or where a step
+      failed (FAILED), have no rpt_* results: ok = false.
     - Rows are sorted by the last OS update (newest first), then by
       hostname (A-Z) when the dates are the same.
     - num numbers the rows 1, 2, 3... in that sorted order.
@@ -11,19 +14,22 @@
       seconds, for the details. -#}
 {%- macro ts(v) %}{{ (v[:16] ~ ' ' ~ v.split()[-1]) if v | length > 16 else v }}{% endmacro -%}
 {%- set rows = [] -%}
-{%- for h in ansible_play_hosts_all -%}
+{%- for h in kr_servers | default([]) if not hostvars[h].kr_other_os | default(false) -%}
 {%- set hv = hostvars[h] -%}
 {%- set ok = hv.rpt_running is defined -%}
+{%- set reached = hv.kr_reachable | default(false) | bool -%}
 {%- set _ = rows.append({
       'host': h,
       'ok': ok,
+      'reached': reached,
+      'problem': hv.kr_problem | default('') if not reached else '',
       'key': hv.rpt_sort_key | default(''),
       'os': hv.rpt_os | default('-'),
       'boot': ts(hv.rpt_last_boot | default('-')) | string,
       'upd': ts(hv.rpt_updated | default('-')) | string,
       'dnf': (ts(hv.rpt_dnf | default('n/a')) | string) if ok else '-',
       'lock': ('n/a' if hv.rpt_locked is not defined else 'yes' if hv.rpt_locked | bool else 'no') if ok else '-',
-      'kern': hv.rpt_running | default('FAILED') | regex_replace('^kernel-', ''),
+      'kern': hv.rpt_running | default('FAILED' if reached else 'UNREACHABLE') | regex_replace('^kernel-', ''),
       'boot_full': hv.rpt_last_boot | default('-'),
       'upd_full': hv.rpt_updated | default('-'),
       'has_dnf': hv.rpt_dnf is defined,

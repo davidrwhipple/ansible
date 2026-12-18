@@ -14,7 +14,7 @@
 #
 # A server that cannot be reached, or cannot answer, is shown in the report
 # as UNREACHABLE or FAILED; it never stops the others. Started by
-# pkg-version-check.sh (see usage.txt), which sets pkg_packages.
+# 4-run.sh (see usage.txt), which sets pkg_packages.
 
 # ----------------------------------------------------------------------------
 - name: "pkg-version-check | set up the run"
@@ -32,7 +32,7 @@
           - pkg_email_to | default('') == '' or pkg_email_to is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$')
           - pkg_packages | reject('match', '^[A-Za-z0-9][A-Za-z0-9._+:~-]*$') | list | length == 0
         fail_msg: >-
-          Give one or more words to look for (letters, digits and . _ + : ~ -), e.g. ./pkg-version-check.sh java;
+          Give one or more words to look for (letters, digits and . _ + : ~ -), e.g. ./4-run.sh java;
           pkg_match must be contains or exact; pkg_email_to must be "" or an email address.
           Got: {{ pkg_packages | default([]) | to_json }}, {{ pkg_match | default('') }}, {{ pkg_email_to | default('') }}
         quiet: true
@@ -66,7 +66,7 @@
         fail_msg: >-
           The report folder {{ pkg_run.report_dir }} is inside {{ playbook_dir | dirname }}. Reports hold customer
           server details and must stay outside the tool's folder (it is copied between customers). Run from
-          another folder, or use pkg-version-check.sh (it picks ~/pkg-version-check-reports).
+          another folder, or use 4-run.sh (it picks ~/pkg-version-check-reports).
         quiet: true
 
     - name: Create the report folder

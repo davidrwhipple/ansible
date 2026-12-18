@@ -11,24 +11,37 @@ which use dnf, and Ubuntu, which uses apt.
 
 ## Start here
 
+Four steps, one script each. The number in the name is the order:
+
+| Step | Script | What it does | When |
+|---|---|---|---|
+| 1 | `./1-requirements.sh` | check / install what this machine needs | once |
+| 2 | `./2-test-ssh.sh` | test SSH: your key logs in to every server listed | once |
+| 3 | `./3-test-email.sh` | send a test email (email is used if this machine has it) | once |
+| 4 | `./4-run.sh` | the run: the package report (changes nothing) | every time |
+
+Every script shows where you are (**PROCEDURE STEP n OF 4**) and ends with a
+**NEXT** line that says exactly what to type next. Each check a step makes is
+also its own small script in `checks/` (e.g. `checks/2b-ssh-login.sh`), which
+you can run alone.
+
+Every time, in the tool's folder (reports go to `~/pkg-version-check-reports/`):
+
 ```text
-$ cd ~/ansible/pkg-version-check     # the tool's folder (wherever you cloned it)
-$ ./pkg-version-check.sh --check     # 1. what this machine needs
-$ vi input/inventory.ini             # 2. your servers, one per line
-$ ./pkg-version-check.sh java        # 3. run it (reports: ~/pkg-version-check-reports/)
+$ ./4-run.sh java     # the report for every package with java in its name
 ```
 
 - `java` finds every installed package with java in its name, in any case
   (`java-17-openjdk`, `java-17-openjdk-headless`, `tzdata-java`, ...).
-- Several words in one run: `./pkg-version-check.sh java jdk python php`
+- Several words in one run: `./4-run.sh java jdk python php`
   (or `java,jdk,python,php`)
-- Exactly these names only: `./pkg-version-check.sh --exact openssl`
+- Exactly these names only: `./4-run.sh --exact openssl`
 - Email the report: add `--email you@example.com` (or set `pkg_email_to` in
   `settings/settings.yml` to always send it)
-- Only some servers: `-l web01,web02`; another list of servers: `-i FILE`
+- Only some servers: `-l web01.example.com,web02.example.com`; another list of servers: `-i FILE`
 
-It ends by saying where the report is and what to type to read it.
-The full guide: **usage.txt** (or **docs/USAGE.md**, the same guide, formatted).
+The full guide, step by step: **usage.txt** (or **docs/USAGE.md**, the same guide,
+formatted). You do not need to know Ansible: the scripts run it for you.
 
 ## What the report says
 
@@ -76,19 +89,19 @@ The status of a line:
 
 ## What is where
 
-- `pkg-version-check.sh`: the one script you run (`--help` for every option)
-- `input/inventory.ini`: your servers
-- `settings/settings.yml`: how the tool behaves (customer name, email,
-  exact or "contains" search, refresh, one page per server or not)
-- `ansible/`: the playbook (`pkg-version-check.yml`) and the report templates
-- `lib/pkg-query.sh`: what runs on each server (read-only)
-- `lib/make-pdf.py`, `lib/send-report.sh`: draw the PDF, build and send the
-  email (the same programs as kernel-report and snap-patch-reboot-check)
-- `docs/`: `USAGE.md` (the guide, formatted) and `requirements.txt`
-- `tools/usage-to-md.py`: makes docs/USAGE.md from usage.txt (edit usage.txt)
+On top: the 4 step scripts, `README.md` and `usage.txt` (the guide).
 
-What you edit is in two places: `input/` (your servers) and
-`settings/settings.yml`. You do not need to touch the rest.
+What you edit is in two folders:
+
+- `input/`: what each run works on.
+  - `inventory.ini`: your servers
+- `settings/settings.yml`: how the tool behaves (all settings)
+
+The rest is in folders you do not need to touch: `checks/` (the single
+checks), `docs/` (`USAGE.md`, `requirements.txt`), `lib/` (helper programs:
+`pkg-query.sh`, what runs on each server, read-only; `make-pdf.py` and
+`send-report.sh`, the same as in the other two tools), `ansible/` (the
+playbook and the report templates) and `tools/` (for maintainers).
 
 Reports are never written inside this folder (it is in git): run from here,
 they go to `~/pkg-version-check-reports/`; from another folder, there.
@@ -97,7 +110,7 @@ they go to `~/pkg-version-check-reports/`; from another folder, there.
 
 ```text
 $ git clone <the repository address>
-$ cd ansible/pkg-version-check && ./pkg-version-check.sh --check
+$ cd ansible/pkg-version-check && ./1-requirements.sh
 ```
 
 then follow usage.txt, "SETUP". It runs from wherever it is cloned. Nothing
@@ -110,7 +123,8 @@ addresses in `settings/settings.yml` empty in git.
 
 On this machine (the "Ansible host"): `ansible-playbook` (ansible-core 2.12
 or newer), `python3`, an SSH key, and, to email, a working
-`/usr/sbin/sendmail`. `./pkg-version-check.sh --check` checks them all.
+`/usr/sbin/sendmail`. `./1-requirements.sh` checks them all (and
+`--install` installs what is missing).
 The full list, with which ansible-core to use for RHEL 8 servers:
 **docs/requirements.txt**.
 On the servers: SSH with your key, Python (as for any Ansible), and sudo,

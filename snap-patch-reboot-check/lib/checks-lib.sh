@@ -128,13 +128,14 @@ check_options() {
         -i)
           [[ -n "${2:-}" ]] || { echo "-i needs a file" >&2; exit 2; }
           inventory="$2"
+          printf -v PROCEDURE_KEEP_I -- '-i %q' "$2"
           shift
           ;;
         -h|--help)
           sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
           exit 0
           ;;
-        *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
+        *) echo "Unknown option: $1 - to see every option, type:   ${0##*/} --help" >&2; exit 2 ;;
       esac
     fi
     shift

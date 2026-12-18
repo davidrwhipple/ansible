@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-make-pdf.py - draw the pkg-version-check report as a PDF, in blue and white.
-(The same program as snap-patch-reboot-check's lib/make-pdf.py: the reports
-of both tools look alike.)
+make-pdf.py - draw a tool's report as a PDF, in blue and white.
+(The same program in snap-patch-reboot-check, pkg-version-check and
+kernel-report: their reports look alike.)
 
     python3 make-pdf.py REPORT.json REPORT.pdf
 
@@ -13,7 +13,7 @@ REPORT.json says WHAT to draw (it is written by templates/report-pdf.json.j2);
 this script only decides HOW it looks. The file is:
 
     {
-      "title":    "Package Version Report",
+      "title":    "Package Version Report"   (the report's name),
       "subtitle": "2026-12-15 15:00  -  DRY RUN",
       "footer":   "text at the bottom left of every page",
       "blocks":   [ ...one entry per thing on the page, top to bottom... ]

@@ -2,15 +2,33 @@
 
 <!-- Made from usage.txt by tools/usage-to-md.py: edit usage.txt instead. -->
 
+New here? Read WHAT THIS TOOL DOES and WORDS YOU WILL SEE, then do
+SETUP (steps 1 to 3) once. After that, RUNNING IT (step 4) is all you
+need each time.
+
 ```text
 WHAT THIS TOOL DOES
 WORDS YOU WILL SEE
-SETUP (do once)
-RUNNING IT
+SETUP: steps 1 to 3 (do once)
+RUNNING IT: step 4 (every time)
 READING THE REPORT
 WHEN SOMETHING GOES WRONG
 OPTIONS, SETTINGS AND FILES
 ```
+
+### The 4 steps, in order: one script each (the number is the order)
+
+```text
+Once, to set up (see SETUP):
+  1-requirements.sh    check / install what this machine needs
+  2-test-ssh.sh        test SSH to your servers
+  3-test-email.sh      test email
+Every time (see RUNNING IT):
+  4-run.sh             the run: the package report (changes nothing)
+```
+
+Every script shows where you are (PROCEDURE STEP n OF 4) and ends
+with a NEXT line that says exactly what to type next.
 
 ## What this tool does
 
@@ -47,10 +65,15 @@ repository     a place a server downloads packages from
 inventory      a text file listing the servers
 Ansible host   the Linux machine you run this tool FROM
 Ansible        the program that logs in to the servers and asks them.
-               You do not need to know it: pkg-version-check.sh runs it
+               You do not need to know it: 4-run.sh runs it
 ```
 
-## Setup (do once)
+## Setup: steps 1 to 3 (do once)
+
+Do steps 1 to 3 once, in order, on the machine you run the tool on
+(the Ansible host). Every script ends with a NEXT line: it says what
+to type next. A line says [MISS] or [FAIL]? Read it: it says what to
+do. WHEN SOMETHING GOES WRONG has more help.
 
 Lines that start with "$" are commands: type them without the "$".
 
@@ -65,7 +88,9 @@ $ git clone <the repository address>
 $ cd ansible/pkg-version-check
 $ ls
 
-You should see:  pkg-version-check.sh  usage.txt  input  settings  (and more)
+You should see:  1-requirements.sh  2-test-ssh.sh
+                 3-test-email.sh  4-run.sh
+                 usage.txt  input  settings  (and more)
 
 (git clone asks for a login, or says "Permission denied"? Ask
 whoever looks after the tool to give you access to the repository.)
@@ -82,52 +107,100 @@ Already have it? Get the newest version:
 $ git pull
 ```
 
-1. Check this machine has what the tool needs:
+### Step 1: Check this machine: ./1-requirements.sh
 
 ```text
-   $ ./pkg-version-check.sh --check
+$ ./1-requirements.sh
 
-Every line should say [ OK ]. A [MISS] line says how to fix it.
+It checks everything this machine needs, one line each:
+    [ OK ]  present
+    [MISS]  missing - must be fixed
+    [WARN]  missing but optional, or advice
+Any [MISS] lines? Then type:
+
+$ ./1-requirements.sh --install
+
+It shows what it will install and asks first: type  y  and Enter.
+It uses sudo, so it may ask for YOUR password.
+
+You should see:  All requirements present.
 (Everything the tool needs is listed in docs/requirements.txt.)
 ```
 
-2. Your SSH key must let you log in to every server. Test one:
+### Step 2: Test SSH to your servers: ./2-test-ssh.sh
 
 ```text
-      $ ssh app01.example.com
+The tool logs in to the servers with an SSH key, not a password.
 
-   You should get in WITHOUT a password. Type  exit  to come back.
-   If it asks for a password, copy your key there once:
+$ ./2-test-ssh.sh
 
-      $ ssh-copy-id app01.example.com
+It does three things, and asks before each:
+  - No SSH key yet? It makes one. At the "passphrase" questions
+    just press Enter (twice).
+  - No servers listed yet? It opens the list (input/inventory.ini) in
+    the vi editor. Type your servers' names, one per line:
 
-3. List your servers, one per line, in  input/inventory.ini  (it is
-   yours: git ignores it; step 1 made it from inventory.example.ini):
+        app01.example.com
+        db01.example.com
 
-      $ vi input/inventory.ini
+    In vi: press  i  to type; when done press  Esc  then type
+    :wq  and Enter (save and quit).
+    A server whose name is not in DNS gets its address too:
+        db01.example.com  ip=192.168.1.20
+  - It logs in to each server with your key. Where that does not
+    work yet it asks "Copy your key ...?": type  y . It then asks
+    that server's password, one last time. The very first time
+    it also asks "Are you sure you want to continue
+    connecting?": type  yes
 
-   In vi: press  i  to type; when done press  Esc  then type  :wq  and
-   Enter. A server whose name is not in DNS gets its address too:
-
-      db01.example.com  ip=192.168.1.20
+You should see one  [ OK ] ... works  line per server.
+Added servers later? Do step 2 again: it only does what is
+missing.
 ```
 
-4. Optional, in settings/settings.yml:
+### Step 3: Test email: ./3-test-email.sh
 
 ```text
-   pkg_customer_name: "Acme Corp"        on top of every report
-   pkg_email_to: "ops@example.com"       email every report there
+The report is emailed with this machine's sendmail. This tool does
+not set email up: either it already works here, or there is none.
 
-Then check again:   ./pkg-version-check.sh --check
+$ ./3-test-email.sh
+
+- Email here: it asks for your address and sends a test email.
+  Look in your inbox (and spam folder), then answer the question
+  "Did the test email arrive?"   y  or  n
+- No email here (or the test did not arrive): that is fine. Each
+  email is then saved as a file (.eml) next to the report. For
+  email, ask your Linux or mail team to make sendmail work on this
+  machine, then do this step again.
 ```
 
-## Running it
+### Optional: The customer's name, and email every report
+
+```text
+In settings/settings.yml:
+
+    pkg_customer_name:     "Acme Corp"          on top of every report
+    pkg_email_to:          "ops@example.com"    email every report there
+
+To stop all email for a while, without losing the address:
+    pkg_send_email: false     (--email ADDR still sends)
+
+Then check again:   ./1-requirements.sh
+```
+
+## Running it: step 4 (every time)
+
+### Step 4: The run: ./4-run.sh (changes nothing on the servers)
+
+It first checks this machine (the quick checks of step 1), then shows
+what it is about to do.
 
 In the tool's folder, type the tool and the word to look for (the
 reports go to ~/pkg-version-check-reports/):
 
 ```text
-$ ./pkg-version-check.sh java
+$ ./4-run.sh java
 ```
 
 You see what it is about to do, then (unless you gave --no-refresh) it
@@ -143,33 +216,33 @@ More than one word in one run: put them all on the line, with spaces
 or commas between them:
 
 ```text
-$ ./pkg-version-check.sh java jdk python php
-$ ./pkg-version-check.sh java,jdk,python,php
+$ ./4-run.sh java jdk python php
+$ ./4-run.sh java,jdk,python,php
 ```
 
 Exactly these package names only (not "contains"):
 
 ```text
-$ ./pkg-version-check.sh --exact openssl httpd
+$ ./4-run.sh --exact openssl httpd
 ```
 
 Only some servers:
 
 ```text
-$ ./pkg-version-check.sh -l app01,db01 java
+$ ./4-run.sh -l app01.example.com,db01.example.com java
 ```
 
 Email the report as well:
 
 ```text
-$ ./pkg-version-check.sh java --email you@example.com
+$ ./4-run.sh java --email you@example.com
 ```
 
 At the end it prints where the report is, and the line to type to read
 it, e.g.:
 
 ```text
-NEXT, to read the report, type:   less ~/pkg-version-check-reports/2026-12-18-pkg-version-check/pkg-version-check-java-20261218-095522.txt
+NEXT, to read the report, type:   less -S ~/pkg-version-check-reports/2026-12-18-pkg-version-check/pkg-version-check-java-20261218-095522.txt
 ```
 
 (In less: space = next page, q = quit.) The .html and .pdf files are in
@@ -254,6 +327,15 @@ Notes  "could not refresh the package lists"
     Run again and type the right password at  BECOME password: , or add
     --no-refresh (no sudo needed).
 
+"another pkg-version-check run is already in progress"
+    Only one run at a time: wait for the other run to finish (it ends
+    by itself), then type the same command again.
+
+"no server ... matches -l ..."
+    The names after -l must be written exactly as in
+    input/inventory.ini (the full name, e.g. rhel01.example.com, not
+    rhel01). The message lists the first names there.
+
 Email: WARNING: NOT sent
     This machine cannot send mail (no sendmail, or it is not set up).
     The report is still saved, and so is the email, as a .eml file next
@@ -266,12 +348,12 @@ pkg-version-check-<date-time>.log
 
 ## Options, settings and files
 
-pkg-version-check.sh [options] WORD [WORD...]
+4-run.sh [options] WORD [WORD...]
 
 ```text
 --exact        only packages with exactly these names
 -i FILE        the list of servers (default: input/inventory.ini)
--l NAMES       only these servers, e.g. -l app01,db01
+-l NAMES       only these servers, e.g. -l app01.example.com,db01.example.com
 -o DIR         put the report folder here (default: where you are)
 --email ADDR   email the report to ADDR
 --no-email     do not email it (even if pkg_email_to is set)
@@ -279,7 +361,7 @@ pkg-version-check.sh [options] WORD [WORD...]
                may be a day or two old)
 -y             ask nothing (for cron); sudo must then need no password
 -K             with -y: ask the sudo password anyway
---check        only check this machine has what the tool needs
+--check        only check this machine (the same as ./1-requirements.sh)
 -h             help
 ```
 
@@ -301,7 +383,10 @@ Settings: settings/settings.yml (each one is explained there):
 Files, in the tool's folder:
 
 ```text
-pkg-version-check.sh   the one script you run
+1-requirements.sh      step 1: checks / installs what this machine needs
+2-test-ssh.sh          step 2: your SSH key works on every server
+3-test-email.sh        step 3: sends a test email
+4-run.sh               step 4: the run (the report)
 README.md              what this is, in short
 usage.txt              this guide
 ```
@@ -320,13 +405,17 @@ settings/              how the tool behaves:
 The other folders (no need to touch them):
 
 ```text
+    checks/                the single checks the steps run, e.g.
+                           checks/2b-ssh-login.sh (each can run alone)
     ansible/               the playbook (pkg-version-check.yml),
                            ansible.cfg, templates/ (the reports),
                            group_vars/all.yml (a link to
                            settings/settings.yml)
     lib/                   helper programs: pkg-query.sh (runs on
                            each server, read-only), make-pdf.py (the
-                           PDF), send-report.sh (the email)
+                           PDF), send-report.sh (the email),
+                           procedure.sh and checks-lib.sh (shared by
+                           the steps)
     docs/                  USAGE.md (this guide, formatted) and
                            requirements.txt (what is needed)
     tools/                 for whoever maintains the tool:

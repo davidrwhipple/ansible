@@ -41,6 +41,25 @@
 {%- macro numbered(n, title) -%}
 {%- set n.i = n.i + 1 -%}<h3 style="{{ H3 }}">{{ n.i }}. {{ title | e }}</h3>
 {%- endmacro -%}
+{#- the heading of one word's group on a server page, e.g.
+    "python: 97 packages found, all up to date", or
+    "python: 97 packages found, 2 with an update available" -#}
+{%- macro group_label(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{%- set state = (g.updates ~ ' with an update available') if g.updates | default(0) > 0
+                 else ('all up to date' if g.found | default(0) > 1 else 'up to date') if g.up_to_date | default(0) == g.found | default(0)
+                 else (g.up_to_date | default(0) ~ ' up to date, ' ~ (g.found - g.up_to_date) ~ ' not in the repositories') -%}
+{{ w }}: {{ (g.found ~ ' package' ~ ('' if g.found == 1 else 's') ~ ' found, ' ~ state)
+           if g.found | default(0) > 0 else ('not checked (' ~ g.status | default('-') | lower ~ ')' if g.status | default('') in ['UNREACHABLE', 'FAILED'] else 'nothing installed') }}
+{%- endmacro -%}
+{#- the colour of a group's heading: good = all up to date, or nothing
+    installed; bad = any package has an update (or the server was not
+    checked); warn = some installed packages are in no repository -#}
+{%- macro group_tone(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{{ 'bad' if g.updates | default(0) > 0 or g.status | default('') in ['UNREACHABLE', 'FAILED']
+   else 'warn' if g.status | default('') == 'NOT IN REPOS' else 'good' }}
+{%- endmacro -%}
 {%- macro worst(rows) -%}
 {%- set w = namespace(s='-', r=99) -%}
 {%- for r in rows %}{% if rank[r.status] | default(9) < w.r %}{% set w.s = r.status %}{% set w.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
@@ -74,12 +93,11 @@
 {{ fact('Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')) }}
 {{ fact('Search', pkg_run.search | e) }}
 {{ fact('Servers', pkg_servers | length) }}
-{{ fact('Package lists', 'Refreshed on each server first' if pkg_run.refresh | bool else 'As cached on each server (not refreshed)') }}
 {{ fact('Performed by', pkg_run.user | e) }}
 {{ fact('Ansible host', pkg_run.controller | e) }}
 {%- set acc = namespace(html=pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' <span style="' ~ MUTED ~ '">(servers &times; words searched)</span>') %}{% for k in pkg_status_order %}{% set acc.html = acc.html ~ '<br><span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ pkg_counts[k] ~ '</span>' ~ status(k, pkg_counts[k] | int == 0) %}{% endfor %}
 {{ fact('Result', acc.html) }}
-{{ fact('Packages found installed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
+{{ fact('Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
 </table>
 
 <h2 style="{{ H2 }}">Package Summary</h2>
@@ -91,12 +109,12 @@
 <td style="{{ TD }}">{{ g.os | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ g.match | e }}</td>
 <td style="{{ TD }};text-align:right">{{ g.found }}</td>
-<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if g.updates else (';' ~ MUTED if g.latest in ['N/A', '-'] else '') }}">{{ g.latest | e }}</td>
+<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if g.updates else (';' ~ MUTED if g.latest in ['N/A - Not installed', '-'] else '') }}">{{ g.latest | e }}</td>
 <td style="{{ TD }}">{{ status(g.status) }}</td>
 </tr>
 {% endfor %}
 </table>
-<p style="{{ NOTE }}">Note: Found = installed packages {{ 'whose name contains the word' if pkg_match == 'contains' else 'with that exact name' }}. Update available (N) = N of them have a newer version (listed under Updates Available). N/A = nothing installed matches, so there is no version to compare. Every package found, with its versions, is on its server's page{{ ' below' if pkg_report_details | bool else '' }}.</p>
+<p style="{{ NOTE }}">Note: Found = installed packages {{ 'whose name contains the word' if pkg_match == 'contains' else 'with that exact name' }}. Update available (N) = N of them have a newer version (listed under Updates Available). N/A - Not installed = nothing installed matches, so there is no version to compare. Every package found, with its versions, is on its server's page{{ ' below' if pkg_report_details | bool else '' }}.</p>
 
 {% if pkg_summary.updates %}
 <h2 style="{{ H2 }}">Updates Available</h2>
@@ -129,13 +147,19 @@
 {{ numbered(n, 'Package Versions') }}
 <table style="{{ TABLE }}">
 {{ header_row(['Package', 'Installed', 'Latest available', 'Status']) }}
-{% for r in hv.pkg_rows | default([]) %}
+{% for w in pkg_packages %}
+{% set tone = group_tone(h, w) %}
+{% set tc = {'good': ['#e9f6ee', '#178038', '#11602a'], 'bad': ['#fcebec', '#cc2130', '#a51b27'], 'warn': ['#fdf3e2', '#b26b00', '#8a5300']}[tone] %}
+{% if not loop.first %}<tr><td colspan="4" style="padding:6px 0;border:0"></td></tr>{% endif %}
+<tr><td colspan="4" style="padding:6px 8px;background:{{ tc[0] }};border-left:4px solid {{ tc[1] }};border-bottom:1px solid {{ tc[1] }};color:{{ tc[2] }};font-weight:700;font-size:13px">{{ group_label(h, w) | e }}</td></tr>
+{% for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }};{{ MONO }};font-weight:600">{{ r.package | e }}</td>
 <td style="{{ TD }}">{{ versions(r.installed, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed') }}</td>
-<td style="{{ TD }}">{{ '<span style="' ~ MUTED ~ '">N/A</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found') }}</td>
+<td style="{{ TD }}">{{ '<span style="' ~ MUTED ~ '">N/A - Not installed</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found') }}</td>
 <td style="{{ TD }}">{{ status(r.status) }}{% for e in r.errors %}<div style="color:#cc2130;font-size:12px;margin-top:4px">{{ e | e }}</div>{% endfor %}</td>
 </tr>
+{% endfor %}
 {% endfor %}
 </table>
 

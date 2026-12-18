@@ -1,0 +1,116 @@
+---
+# =====================================================================
+# tasks/report.yml - write the report and email it.
+#
+# The same for every playbook (kernel_report.yml, kernel_report_rhel.yml,
+# kernel_report_ubuntu.yml): each one runs it as its last step, ONCE for
+# the whole run (run_once), on the machine RUNNING Ansible
+# (delegate_to: localhost) - never on the hosts being checked.
+#
+#   1. Collect every host's results into one sorted list (templates/rows.j2)
+#   2. Write the report as text, web page (HTML) and PDF:
+#        <report folder>/kernel-report-<all|rhel|ubuntu>-<YYYYMMDD-HHMMSS>.txt
+#                                                              .html  .pdf
+#   3. Email it, if report_email_to is set (settings/settings.yml, or
+#      kernel-report.sh --email ADDR). The email is also saved as .eml.
+#
+# Every task here has "changed_when: false": it writes only on the Ansible
+# machine, so no host is shown as changed in the PLAY RECAP.
+# The PDF and the email are optional: if either does not work, the run
+# carries on, and the summary at the end says why.
+# =====================================================================
+
+- name: "Report 1 - Collect every host's results"
+  ansible.builtin.set_fact:
+    report_time: "{{ lookup('pipe', \"TZ=\" ~ report_tz ~ \" date '+%Y-%m-%d %H:%M:%S %Z'\") }}"
+    kr_stamp: "{{ kernel_report_stamp }}"      # fixed here, once
+    kr_rows: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/templates/rows.j2') | from_json }}"
+    kr_user: "{{ lookup('env', 'USER') | default('-', true) }}"
+    kr_controller: "{{ lookup('pipe', 'hostname -f 2>/dev/null || hostname') }}"
+
+- name: "Report 1 - Name the report files"
+  ansible.builtin.set_fact:
+    kr_prefix: "{{ kernel_report_folder }}/kernel-report-{{ kernel_report_os }}-{{ kr_stamp }}"
+
+- name: "Report 2 - Write the text and HTML reports"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/templates/report.{{ item }}.j2"
+    dest: "{{ kr_prefix }}.{{ item }}"
+    mode: "0640"
+  loop: [txt, html]
+  changed_when: false
+
+# The PDF is drawn in two steps: report-pdf.json.j2 lists WHAT goes in it,
+# then lib/make-pdf.py draws it in blue and white (standard Python only).
+- name: "Report 3 - Write the PDF content list"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/templates/report-pdf.json.j2"
+    dest: "{{ kernel_report_folder }}/.pdf-content-{{ kr_stamp }}.json"
+    mode: "0600"
+  changed_when: false
+
+- name: "Report 3 - Draw the PDF report"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ playbook_dir | dirname }}/lib/make-pdf.py"
+      - "{{ kernel_report_folder }}/.pdf-content-{{ kr_stamp }}.json"
+      - "{{ kr_prefix }}.pdf"
+  register: result_pdf
+  changed_when: false
+  failed_when: false
+
+- name: "Report 3 - Remove the PDF content list"
+  ansible.builtin.file:
+    path: "{{ kernel_report_folder }}/.pdf-content-{{ kr_stamp }}.json"
+    state: absent
+  changed_when: false
+
+# Email is optional: a missing sendmail or a failed send is only a
+# WARNING; the message is always saved as .eml next to the reports.
+- name: "Report 4 - Check for sendmail"
+  ansible.builtin.stat:
+    path: "{{ report_sendmail_program }}"
+  register: result_sendmail
+  when: report_email_to | default('') | length > 0
+
+- name: "Report 4 - Build the email and send it"
+  ansible.builtin.command:
+    argv: >-
+      {{ [(playbook_dir | dirname) ~ '/lib/send-report.sh',
+          '--from', report_email_from, '--from-name', report_email_from_name,
+          '--to', report_email_to, '--subject', _subject,
+          '--text', kr_prefix ~ '.txt', '--html', kr_prefix ~ '.html',
+          '--attach', kr_prefix ~ '.html', '--attach', kr_prefix ~ '.txt',
+          '--eml', kr_prefix ~ '.eml', '--sendmail', report_sendmail_program]
+         + (['--attach', kr_prefix ~ '.pdf'] if result_pdf.rc == 0 else [])
+         + (report_email_cc | map('regex_replace', '^', '--cc=') | list)
+         + ([] if result_sendmail.stat.exists else ['--no-send']) }}
+  vars:
+    _failed: "{{ kr_rows | rejectattr('ok') | list | length }}"
+    _subject: >-
+      [kernel-report]{{ (' ' ~ report_customer_name | trim) if report_customer_name | default('') | trim else '' }}
+      {{ kr_rows | length }} server(s) {{ report_time[:10] }}:
+      {{ kr_rows | length - _failed | int }} ok{{ (', ' ~ _failed ~ ' FAILED') if _failed | int > 0 else '' }}
+  register: result_email
+  changed_when: false
+  failed_when: false
+  when: report_email_to | default('') | length > 0
+
+- name: "Report 5 - Tell the user where the report is"
+  ansible.builtin.debug:
+    msg: |-
+      Report written to:
+        {{ kr_prefix }}.txt
+        {{ kr_prefix }}.html
+      {% if result_pdf.rc == 0 %}
+        {{ kr_prefix }}.pdf
+      {% else %}
+        PDF: not made ({{ (result_pdf.stderr | default('') | trim).split('\n') | last }}); the text and HTML reports are complete.
+      {% endif %}
+      {% if report_email_to | default('') %}
+      Email: {{ ('sent to ' ~ report_email_to ~ (' (cc ' ~ report_email_cc | join(', ') ~ ')' if report_email_cc else ''))
+                if result_email.rc | default(1) == 0 and result_sendmail.stat.exists
+                else 'WARNING: NOT sent (' ~ ((result_email.stderr | default('') | trim) or (report_sendmail_program ~ ' not found')) ~ ')' }}
+             (a copy: {{ kr_prefix }}.eml)
+      {% endif %}

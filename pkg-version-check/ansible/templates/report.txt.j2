@@ -30,6 +30,17 @@
 {{ '  Note: ' ~ text }}
 {%- endmacro -%}
 {#- the worst status of a server's rows: shown in its heading -#}
+{#- the heading of one word's group on a server page, e.g.
+    "python: 97 packages found, all up to date", or
+    "python: 97 packages found, 2 with an update available" -#}
+{%- macro group_label(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{%- set state = (g.updates ~ ' with an update available') if g.updates | default(0) > 0
+                 else ('all up to date' if g.found | default(0) > 1 else 'up to date') if g.up_to_date | default(0) == g.found | default(0)
+                 else (g.up_to_date | default(0) ~ ' up to date, ' ~ (g.found - g.up_to_date) ~ ' not in the repositories') -%}
+{{ w }}: {{ (g.found ~ ' package' ~ ('' if g.found == 1 else 's') ~ ' found, ' ~ state)
+           if g.found | default(0) > 0 else ('not checked (' ~ g.status | default('-') | lower ~ ')' if g.status | default('') in ['UNREACHABLE', 'FAILED'] else 'nothing installed') }}
+{%- endmacro -%}
 {%- macro worst(rows) -%}
 {%- set w = namespace(s='-', r=99) -%}
 {%- for r in rows %}{% if rank[r.status] | default(9) < w.r %}{% set w.s = r.status %}{% set w.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
@@ -48,14 +59,13 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {{ row('Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')) }}
 {{ row('Search', pkg_run.search) }}
 {{ row('Servers', pkg_servers | length) }}
-{{ row('Package lists', 'Refreshed on each server first' if pkg_run.refresh | bool else 'As cached on each server (not refreshed)') }}
 {{ row('Performed by', pkg_run.user) }}
 {{ row('Ansible host', pkg_run.controller) }}
 {%- set acc = namespace(items=[]) %}
 {%- for s in pkg_status_order %}{% set acc.items = acc.items + ['%3d %s' | format(pkg_counts[s] | int, s)] %}{% endfor %}
 
 {{ row('Result', [pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' (servers x words searched)'] + acc.items) }}
-{{ row('Packages found installed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
+{{ row('Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available') }}
 {{ section('Package Summary') }}
 {# one line per server and word; every package found is on the server's page #}
 {% set fmt = '%-28s %-16s %6s   %-22s %s' %}
@@ -67,7 +77,7 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 
 {{ note('Found = installed packages ' ~ ('whose name contains the word.' if pkg_match == 'contains' else 'with that exact name.')) }}
 {{ note('Update available (N) = N of them have a newer version (listed under Updates Available).') }}
-{{ note('N/A = nothing installed matches, so there is no version to compare.') }}
+{{ note('N/A - Not installed = nothing installed matches, so there is no version to compare.') }}
 {{ note('Every package found, with its versions, is on its server\'s page' ~ (' below.' if pkg_report_details | bool else ' (pkg_report_details: true).')) }}
 {% if pkg_summary.updates %}
 {{ section('Updates Available') }}
@@ -92,13 +102,18 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {{ row('Address', hv.ansible_host | default(h)) }}
 {{ row('Package tool', hv.pkg_tool | default('-') or '-') }}
 {{ numbered(n, 'Package Versions') }}
-{% for r in hv.pkg_rows | default([]) %}
+{% for w in pkg_packages %}
+{% set head = '  ---- ' ~ group_label(h, w) ~ ' ' %}
 
-{{ row('Package', r.package ~ ('   (matches "' ~ r.match ~ '")' if r.package != r.match else '')) }}
+{{ head }}{{ '-' * (108 - head | length) }}
+{% for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) %}
+
+{{ row('Package', r.package) }}
 {{ row('Status', r.status) }}
 {{ row('Installed', r.installed | map(attribute='version') | zip(r.installed | map(attribute='arch')) | map('join', '  ') | list or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed')) }}
-{{ row('Latest available', 'N/A (not installed)' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | list or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found in the repositories'))) }}
+{{ row('Latest available', 'N/A - Not installed' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | list or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found in the repositories'))) }}
 {% for e in r.errors %}{{ row('Error', e) }}
+{% endfor %}
 {% endfor %}
 {% endfor %}
 {% if hv.pkg_server_errors | default([]) %}

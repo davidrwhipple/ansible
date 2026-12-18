@@ -1,0 +1,73 @@
+{#- What goes in the PDF report. lib/make-pdf.py draws it (blue and white,
+    the same look as the HTML report). This template only lists the content,
+    top to bottom, as "blocks" - see the top of make-pdf.py for each kind.
+
+    The text and HTML reports have the same sections, in the same order:
+      Run Summary, Summary (one line per server), then one part per server.
+    The rows come from templates/rows.j2 (kr_rows), sorted and numbered.
+
+    How it works: every block is added to the list "doc.blocks"; at the very
+    end the whole list is printed as JSON. A coloured word is written as
+    {'text': word, 'color': ..., 'bold': true}.
+    (Jinja rule: lists that a loop adds to live in a "namespace".) -#}
+{%- set rows = kr_rows -%}
+{%- set customer = report_customer_name | default('') | trim -%}
+{%- set failed = rows | rejectattr('ok') | list | length -%}
+{%- set doc = namespace(blocks=[]) -%}
+
+{#- ---- Run Summary ---- -#}
+{%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Run Summary'},
+      {'type': 'pairs', 'rows': ([['Prepared for', {'text': customer, 'bold': true}]] if customer else []) + [
+        ['Generated', report_time],
+        ['Times', 'all dates and times are in time zone ' ~ report_tz],
+        ['Playbook', ansible_play_name],
+        ['Servers checked', rows | length | string],
+        ['Performed by', kr_user],
+        ['Ansible host', kr_controller],
+        ['Result', {'text': (rows | length - failed) ~ ' OK', 'bold': true, 'color': 'good'}],
+        ['', {'text': failed ~ ' FAILED', 'bold': true, 'color': 'bad' if failed else 'grey'}]]}] -%}
+
+{#- ---- Summary: one line per server ---- -#}
+{%- set acc = namespace(rows=[]) -%}
+{%- for r in rows -%}
+{%- if r.ok -%}
+{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, r.os, r.boot, r.dnf, r.upd,
+      {'text': r.lock, 'color': 'warn' if r.locked else ('grey' if r.lock == 'n/a' else 'ink'), 'bold': r.locked},
+      r.kern]] -%}
+{%- else -%}
+{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, {'text': 'FAILED', 'color': 'bad', 'bold': true}, '-', '-', '-', '-', '-']] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Summary'},
+      {'type': 'table', 'columns': ['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel'],
+       'rows': acc.rows},
+      {'type': 'text', 'color': 'muted',
+       'text': 'Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).'}] -%}
+
+{#- ---- one part per server ---- -#}
+{%- for r in rows -%}
+{%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ':  ' ~ r.host ~ '   -   ' ~ ('OK' if r.ok else 'FAILED')}] -%}
+{%- if r.ok -%}
+{%- set details = [['Operating system', r.os], ['Last reboot', r.boot_full]]
+      + ([['Last OS update', r.dnf_full ~ '\n' ~ r.dnf_detail]] if r.has_dnf else [])
+      + [['Last kernel update', r.upd_full]]
+      + ([['Kernel locked', {'text': 'yes - ' ~ r.locked_why, 'color': 'warn', 'bold': true} if r.locked else 'no']] if r.has_lock else [])
+      + [['Running kernel', r.kern]] -%}
+{%- set acc = namespace(rows=[]) -%}
+{%- for k in r.kernels -%}
+{%- set acc.rows = acc.rows + [[loop.index | string, k, r.kernel_dates[loop.index0].split() | join(' ')]] -%}
+{%- endfor -%}
+{%- set doc.blocks = doc.blocks + [{'type': 'subbar', 'text': '1. Server Details'}, {'type': 'pairs', 'rows': details},
+      {'type': 'subbar', 'text': '2. Last 3 Kernel Updates (newest first)'},
+      {'type': 'table', 'columns': ['#', 'Kernel', 'Installed'], 'rows': acc.rows}] -%}
+{%- else -%}
+{%- set doc.blocks = doc.blocks + [{'type': 'pairs', 'rows': [
+      ['Status', {'text': 'FAILED - host was unreachable or a step failed.', 'color': 'bad', 'bold': true}],
+      ['Why', 'The error is in the log' ~ ((': ' ~ kernel_report_log) if kernel_report_log | default('') else ' (the ansible-playbook output).')]]}] -%}
+{%- endif -%}
+{%- endfor -%}
+
+{{ {'title': 'Kernel Update Report',
+    'subtitle': (customer ~ '   -   ' if customer else '') ~ rows | length ~ ' server(s)   -   Run ' ~ kr_stamp ~ '   -   ' ~ report_time,
+    'footer': (customer ~ ' - ' if customer else '') ~ 'Kernel Update Report - run ' ~ kr_stamp,
+    'blocks': doc.blocks} | to_nice_json }}

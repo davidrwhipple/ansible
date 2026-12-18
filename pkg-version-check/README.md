@@ -12,16 +12,17 @@ which use dnf, and Ubuntu, which uses apt.
 ## Start here
 
 ```text
-$ cd ~/pkg-version-check && ./pkg-version-check.sh --check      # 1. what this machine needs
-$ vi input/inventory.ini                        # 2. your servers, one per line
-$ cd ~/patch-reports                            # 3. reports are saved where you are
-$ ~/pkg-version-check/pkg-version-check.sh java                 # 4. run it
+$ cd ~/ansible/pkg-version-check     # the tool's folder (wherever you cloned it)
+$ ./pkg-version-check.sh --check     # 1. what this machine needs
+$ vi input/inventory.ini             # 2. your servers, one per line
+$ ./pkg-version-check.sh java        # 3. run it (reports: ~/pkg-version-check-reports/)
 ```
 
 - `java` finds every installed package with java in its name, in any case
   (`java-17-openjdk`, `java-17-openjdk-headless`, `tzdata-java`, ...).
-- Several words: `~/pkg-version-check/pkg-version-check.sh java python`
-- Exactly these names only: `~/pkg-version-check/pkg-version-check.sh --exact openssl`
+- Several words in one run: `./pkg-version-check.sh java jdk python php`
+  (or `java,jdk,python,php`)
+- Exactly these names only: `./pkg-version-check.sh --exact openssl`
 - Email the report: add `--email you@example.com` (or set `pkg_email_to` in
   `settings/settings.yml` to always send it)
 - Only some servers: `-l web01,web02`; another list of servers: `-i FILE`
@@ -31,21 +32,47 @@ The full guide: **usage.txt**.
 
 ## What the report says
 
-One line per server and package found, with one of these statuses:
+The report has:
+
+- **Run Summary**: when, what was searched for, how many of each status.
+- **Package Summary**: ONE line per server and word, however many packages
+  match (all the `python3-*` packages are one line):
+
+  ```text
+  Server                       Search   Found   Latest available       Status
+  web01.example.com            java         0   N/A - Not installed    NOT INSTALLED
+  web01.example.com            python      97   Update available (2)   UPDATE AVAILABLE
+  ```
+
+  *Latest available* says **Update available (N)** if any of those packages
+  has a newer version, **Up to date** if none has, **N/A - Not installed** if nothing
+  installed matches.
+- **Updates Available**: only the packages that have a newer version
+  (server, package, installed, latest).
+- **A page per server**: every package found, grouped by the word that
+  found it. Each group has a heading, e.g. `python: 97 packages found, all
+  up to date`, coloured (web page and PDF) by how it stands:
+
+  | Colour | Means |
+  |---|---|
+  | green | all up to date, or nothing installed |
+  | red | at least one package has an update available (or the server could not be checked) |
+  | amber | some installed packages are in no repository |
+
+  Under it: each package, every installed version, the newest available,
+  and any errors.
+
+The status of a line:
 
 | Status | Means |
 |---|---|
-| UP TO DATE | installed, and it is the newest the repositories offer |
+| UP TO DATE | installed, and the newest the repositories offer |
 | UPDATE AVAILABLE | installed, and a newer version is available |
 | NOT IN REPOS | installed, but no repository the server uses has it |
-| NOT INSTALLED | nothing installed matches the word (shown as `*java*`); Latest available is N/A |
+| NOT INSTALLED | nothing installed matches the word; Latest available is "N/A - Not installed" |
 | NOT FOUND | nothing installed matches and no repository has it (check the spelling) |
 | UNREACHABLE | could not log in to the server (SSH) |
 | FAILED | logged in, but the look-up did not work (see its Errors) |
-
-The report has a **Run Summary**, a **Package Summary** (grouped by server),
-then a page per server with every installed version, the newest available,
-and any errors.
 
 ## What is where
 
@@ -57,26 +84,22 @@ and any errors.
 - `lib/pkg-query.sh`: what runs on each server (read-only)
 - `lib/make-pdf.py`, `lib/send-report.sh`: draw the PDF, build and send the
   email (the same programs as snap-patch-reboot-check)
-- `tools/make-package.sh`: pack the tool for another client
 
-Reports are never written inside this folder (it is copied between
-clients): run it from another folder, or they go to `~/pkg-version-check-reports/`.
+Reports are never written inside this folder (it is in git): run from here,
+they go to `~/pkg-version-check-reports/`; from another folder, there.
 
-## Setting it up at another client
-
-```text
-$ ~/pkg-version-check/tools/make-package.sh ~/     # -> ~/pkg-version-check-YYYY-MM-DD_HH-MM.tar.gz
-```
-
-The tarball holds the tool only: no servers (only the empty example), no
-customer name, no email addresses, no reports. At the other client:
+## Getting it (from git)
 
 ```text
-$ tar -xzf pkg-version-check-YYYY-MM-DD_HH-MM.tar.gz -C ~
-$ cd ~/pkg-version-check && ./pkg-version-check.sh --check
+$ git clone <the repository address>
+$ cd ansible/pkg-version-check && ./pkg-version-check.sh --check
 ```
 
-then follow usage.txt, "SETUP".
+then follow usage.txt, "SETUP". It runs from wherever it is cloned. Nothing
+about a site is in git: `input/inventory.ini` is yours (git ignores it; the
+first run makes it from `input/inventory.example.ini`), and the reports go
+to `~/pkg-version-check-reports/`. Keep `pkg_customer_name` and the email
+addresses in `settings/settings.yml` empty in git.
 
 ## Needs
 

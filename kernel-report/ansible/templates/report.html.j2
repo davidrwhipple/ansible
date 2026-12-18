@@ -1,0 +1,121 @@
+{#- HTML report (also the body of the email).
+    Look: blue and white, the same as the PDF report (lib/make-pdf.py) and
+    the pkg-version-check and snap-patch-reboot-check reports. Styles are
+    written on each tag ("inline") so the page looks the same when emailed.
+    Brand blue #0f4c99, pale blue #e8f0fa.
+
+    The text and PDF reports have the same sections, in the same order:
+      Run Summary, Summary (one line per server), then one part per server.
+    The rows come from templates/rows.j2 (kr_rows), sorted and numbered. -#}
+{%- set rows = kr_rows -%}
+{%- set customer = report_customer_name | default('') | trim -%}
+{%- set failed = rows | rejectattr('ok') | list | length -%}
+{%- set H2 = 'font-size:16px;font-weight:600;margin:28px 0 10px;padding:7px 12px;background:#0f4c99;color:#ffffff' -%}
+{%- set H3 = 'font-size:13px;font-weight:600;margin:20px 0 6px;padding:5px 12px;background:#e8f0fa;color:#0f4c99;border-left:3px solid #0f4c99' -%}
+{%- set TABLE = 'border-collapse:collapse;font-size:13px;width:97%;margin:0 0 4px 3%' -%}
+{%- set LABEL = 'padding:5px 16px 5px 8px;width:190px;vertical-align:top;border-bottom:1px solid #e8eef6;color:#0f4c99;font-weight:600' -%}
+{%- set VALUE = 'padding:5px 8px;vertical-align:top;border-bottom:1px solid #e8eef6' -%}
+{%- set TH = 'padding:6px 8px;color:#ffffff;text-align:left;font-weight:600;font-size:12px' -%}
+{%- set TD = 'padding:5px 8px;vertical-align:top;border-bottom:1px solid #e8eef6' -%}
+{%- set NOTE = 'margin:6px 0 0 3%;padding-left:8px;font-size:12px;color:#6b7380' -%}
+{%- set MONO = 'font-family:Menlo,Consolas,monospace;font-size:12px' -%}
+{%- set MUTED = 'color:#6b7380' -%}
+{%- macro label(text, color) -%}
+<span style="display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;font-weight:700;letter-spacing:.3px;color:#fff;white-space:nowrap;background:{{ color }}">{{ text | e }}</span>
+{%- endmacro -%}
+{%- macro status(r) -%}
+{{ label('OK', '#178038') if r.ok else label('FAILED', '#cc2130') }}
+{%- endmacro -%}
+{%- macro fact(name, value) -%}
+<tr><td style="{{ LABEL }}">{{ name | e }}</td><td style="{{ VALUE }}">{{ value }}</td></tr>
+{%- endmacro -%}
+{%- macro header_row(columns) -%}
+<tr style="background:#0f4c99">{% for c in columns %}<th style="{{ TH }}">{{ c | e }}</th>{% endfor %}</tr>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel Update Report{% if customer %} - {{ customer | e }}{% endif %} {{ report_time | e }}</title>
+</head>
+<body style="margin:0;padding:24px;background:#e8f0fa;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#1f2328;line-height:1.45">
+<div style="max-width:1100px;margin:0 auto;background:#fff;border:1px solid #c9d7ea;padding:0 0 24px">
+<div style="background:#0f4c99;color:#ffffff;padding:18px 28px;margin:0 0 8px">
+<div style="font-size:24px;font-weight:700;color:#ffffff">Kernel Update Report</div>
+<div style="font-size:13px;color:#ffffff">{% if customer %}{{ customer | e }} &nbsp;&middot;&nbsp; {% endif %}{{ rows | length }} server{{ '' if rows | length == 1 else 's' }} &nbsp;&middot;&nbsp; Run {{ kr_stamp | e }} &nbsp;&middot;&nbsp; {{ report_time | e }}</div>
+</div>
+<div style="padding:0 28px">
+
+<h2 style="{{ H2 }}">Run Summary</h2>
+<table style="{{ TABLE }}">
+{% if customer %}{{ fact('Prepared for', customer | e) }}{% endif %}
+{{ fact('Generated', report_time | e) }}
+{{ fact('Times', 'all dates and times are in time zone ' ~ (report_tz | e)) }}
+{{ fact('Playbook', ansible_play_name | e) }}
+{{ fact('Servers checked', rows | length) }}
+{{ fact('Performed by', kr_user | e) }}
+{{ fact('Ansible host', kr_controller | e) }}
+{{ fact('Result', '<span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ (rows | length - failed) ~ '</span>' ~ label('OK', '#178038')
+                  ~ '<br><span style="display:inline-block;width:24px;text-align:right;margin-right:8px">' ~ failed ~ '</span>' ~ label('FAILED', '#cc2130' if failed else '#c3c9d1')) }}
+</table>
+
+<h2 style="{{ H2 }}">Summary</h2>
+<table style="{{ TABLE }}">
+{{ header_row(['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel']) }}
+{% for r in rows %}
+<tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
+<td style="{{ TD }};text-align:right">{{ r.num }}</td>
+<td style="{{ TD }}"><a href="#{{ r.host | e }}" style="color:#0f4c99">{{ r.host | e }}</a></td>
+{% if r.ok %}
+<td style="{{ TD }}">{{ r.os | e }}</td>
+<td style="{{ TD }};white-space:nowrap">{{ r.boot | e }}</td>
+<td style="{{ TD }};white-space:nowrap">{{ r.dnf | e }}</td>
+<td style="{{ TD }};white-space:nowrap">{{ r.upd | e }}</td>
+<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if r.locked else (';' ~ MUTED if r.lock == 'n/a' else '') }}">{{ r.lock | e }}</td>
+<td style="{{ TD }};{{ MONO }}">{{ r.kern | e }}</td>
+{% else %}
+<td style="{{ TD }}" colspan="6">{{ label('FAILED', '#cc2130') }} <span style="{{ MUTED }}">host was unreachable or a step failed</span></td>
+{% endif %}
+</tr>
+{% endfor %}
+</table>
+<p style="{{ NOTE }}">Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).</p>
+
+{% for r in rows %}
+<h2 id="{{ r.host | e }}" style="{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> {{ r.host | e }} &nbsp;{{ status(r) }}</h2>
+{% if r.ok %}
+<h3 style="{{ H3 }}">1. Server Details</h3>
+<table style="{{ TABLE }}">
+{{ fact('Operating system', r.os | e) }}
+{{ fact('Last reboot', r.boot_full | e) }}
+{% if r.has_dnf %}{{ fact('Last OS update', (r.dnf_full | e) ~ '<br><span style="' ~ MUTED ~ ';font-size:12px">' ~ (r.dnf_detail | e) ~ '</span>') }}{% endif %}
+{{ fact('Last kernel update', r.upd_full | e) }}
+{% if r.has_lock %}{{ fact('Kernel locked', ('<span style="color:#b26b00;font-weight:600">yes</span> - ' ~ (r.locked_why | e)) if r.locked else 'no') }}{% endif %}
+{{ fact('Running kernel', '<span style="' ~ MONO ~ '">' ~ (r.kern | e) ~ '</span>') }}
+</table>
+
+<h3 style="{{ H3 }}">2. Last 3 Kernel Updates (newest first)</h3>
+<table style="{{ TABLE }}">
+{{ header_row(['#', 'Kernel', 'Installed']) }}
+{% for k in r.kernels %}
+<tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
+<td style="{{ TD }};text-align:right;width:24px">{{ loop.index }}</td>
+<td style="{{ TD }};{{ MONO }}">{{ k | e }}</td>
+<td style="{{ TD }}">{{ r.kernel_dates[loop.index0].split() | join(' ') | e }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<table style="{{ TABLE }}">
+{{ fact('Status', '<span style="color:#cc2130">FAILED - host was unreachable or a step failed.</span>') }}
+{{ fact('Why', 'The error is in the log' ~ ((': <span style="' ~ MONO ~ '">' ~ (kernel_report_log | e) ~ '</span>') if kernel_report_log | default('') else ' (the ansible-playbook output).')) }}
+</table>
+{% endif %}
+{% endfor %}
+
+<p style="margin:28px 0 0;color:#6b7380;font-size:12px">Kernel Update Report &middot; generated by kernel-report &middot; run {{ kr_stamp | e }}{{ (' &middot; ' ~ (customer | e)) if customer else '' }}</p>
+</div>
+</div>
+</body>
+</html>

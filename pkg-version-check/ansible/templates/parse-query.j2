@@ -18,7 +18,7 @@
                         repos have the word in their name; -1 = not asked
       errors            [text]
       installed_display / latest_display / repo_display  short text for tables
-                        (latest_display: N/A when the package is not installed)
+                        (latest_display: "N/A - Not installed" when the package is not installed)
       status            UPDATE AVAILABLE, UP TO DATE, NOT IN REPOS, NOT INSTALLED,
                         NOT FOUND, UNREACHABLE or FAILED
     (Jinja rule: lists that a loop adds to live in a "namespace".) -#}
@@ -81,7 +81,7 @@
       'in_repos': mine.in_repos,
       'errors': errors,
       'installed_display': (iv | last ~ ((' (+' ~ (iv | length - 1) ~ ' more)') if iv | length > 1 else '')) if iv else '-',
-      'latest_display': 'N/A' if status in ['NOT INSTALLED', 'NOT FOUND'] else (lv | join(', ') if lv else '-'),
+      'latest_display': 'N/A - Not installed' if status in ['NOT INSTALLED', 'NOT FOUND'] else (lv | join(', ') if lv else '-'),
       'repo_display': (mine.in_repos ~ ' packages in the repos have "' ~ w ~ '" in their name')
                       if not f.installed and mine.in_repos > 0
                       else (f.latest | map(attribute='repo') | unique | join(', ') or '-'),

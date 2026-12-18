@@ -17,6 +17,25 @@
                 'NOT INSTALLED': 4, 'NOT FOUND': 5} -%}
 {%- set customer = pkg_customer_name | default('') | trim -%}
 {%- set doc = namespace(blocks=[]) -%}
+{#- the heading of one word's group on a server page, e.g.
+    "python: 97 packages found, all up to date", or
+    "python: 97 packages found, 2 with an update available" -#}
+{%- macro group_label(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{%- set state = (g.updates ~ ' with an update available') if g.updates | default(0) > 0
+                 else ('all up to date' if g.found | default(0) > 1 else 'up to date') if g.up_to_date | default(0) == g.found | default(0)
+                 else (g.up_to_date | default(0) ~ ' up to date, ' ~ (g.found - g.up_to_date) ~ ' not in the repositories') -%}
+{{ w }}: {{ (g.found ~ ' package' ~ ('' if g.found == 1 else 's') ~ ' found, ' ~ state)
+           if g.found | default(0) > 0 else ('not checked (' ~ g.status | default('-') | lower ~ ')' if g.status | default('') in ['UNREACHABLE', 'FAILED'] else 'nothing installed') }}
+{%- endmacro -%}
+{#- the colour of a group's heading: good = all up to date, or nothing
+    installed; bad = any package has an update (or the server was not
+    checked); warn = some installed packages are in no repository -#}
+{%- macro group_tone(h, w) -%}
+{%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
+{{ 'bad' if g.updates | default(0) > 0 or g.status | default('') in ['UNREACHABLE', 'FAILED']
+   else 'warn' if g.status | default('') == 'NOT IN REPOS' else 'good' }}
+{%- endmacro -%}
 {%- macro worst(rows) -%}
 {%- set w = namespace(s='-', r=99) -%}
 {%- for r in rows %}{% if rank[r.status] | default(9) < w.r %}{% set w.s = r.status %}{% set w.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
@@ -31,10 +50,9 @@
       ['Duration', pkg_run_seconds ~ ' second' ~ ('' if pkg_run_seconds | int == 1 else 's')],
       ['Search', {'text': pkg_run.search, 'bold': true}],
       ['Servers', pkg_servers | length | string],
-      ['Package lists', 'Refreshed on each server first' if pkg_run.refresh | bool else 'As cached on each server (not refreshed)'],
       ['Performed by', pkg_run.user],
       ['Ansible host', pkg_run.controller],
-      ['Packages found installed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available'],
+      ['Packages analyzed', pkg_found_total ~ ', ' ~ (pkg_summary.updates | length) ~ ' with an update available'],
       ['Result', {'text': pkg_summary.groups | length ~ ' line' ~ ('' if pkg_summary.groups | length == 1 else 's') ~ ' (servers x words searched)', 'bold': true}]] -%}
 {%- set acc = namespace(rows=rows) -%}
 {%- for k in pkg_status_order -%}
@@ -48,7 +66,7 @@
 {%- set acc = namespace(rows=[]) -%}
 {%- for g in pkg_summary.groups -%}
 {%- set acc.rows = acc.rows + [[g.server, g.os, g.match, g.found | string,
-                                {'text': g.latest, 'color': 'warn' if g.updates else ('muted' if g.latest in ['N/A', '-'] else 'ink'), 'bold': g.updates > 0},
+                                {'text': g.latest, 'color': 'warn' if g.updates else ('muted' if g.latest in ['N/A - Not installed', '-'] else 'ink'), 'bold': g.updates > 0},
                                 {'text': g.status, 'color': color_of[g.status] | default('ink'), 'bold': true}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Package Summary'},
@@ -56,7 +74,7 @@
                                     'rows': acc.rows},
                                    {'type': 'text', 'color': 'muted',
                                     'text': 'Note: Found = installed packages ' ~ ('whose name contains the word' if pkg_match == 'contains' else 'with that exact name')
-                                            ~ '. Update available (N) = N of them have a newer version (listed under Updates Available). N/A = nothing installed matches, so there is no version to compare. Every package found, with its versions, is on its server\'s page.'}] -%}
+                                            ~ '. Update available (N) = N of them have a newer version (listed under Updates Available). N/A - Not installed = nothing installed matches, so there is no version to compare. Every package found, with its versions, is on its server\'s page.'}] -%}
 {%- if pkg_summary.updates -%}
 {%- set acc = namespace(rows=[]) -%}
 {%- for u in pkg_summary.updates -%}
@@ -81,15 +99,20 @@
                                  ['Package tool', hv.pkg_tool | default('-') or '-']]}] -%}
 
 {%- set n.i = n.i + 1 -%}
+{%- set doc.blocks = doc.blocks + [{'type': 'subbar', 'text': n.i ~ '. Package Versions'}] -%}
+{#- one group per word: its heading, then a table of its packages
+    (the status uses no-break spaces: it stays on one line) -#}
+{%- for w in pkg_packages -%}
 {%- set acc = namespace(rows=[]) -%}
-{%- for r in hv.pkg_rows | default([]) -%}
+{%- for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) -%}
 {%- set acc.rows = acc.rows + [[{'text': r.package, 'bold': true},
       r.installed | map(attribute='version') | zip(r.installed | map(attribute='arch')) | map('join', '  ') | join('\n') or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed'),
-      'N/A' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | join('\n') or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')),
-      {'text': ([r.status] + r.errors) | join('\n'), 'color': color_of[r.status] | default('ink'), 'bold': true}]] -%}
+      'N/A - Not installed' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else (r.latest | map(attribute='version') | zip(r.latest | map(attribute='arch')) | map('join', '  ') | join('\n') or ('Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')),
+      {'text': ([r.status | replace(' ', '\u00a0')] + r.errors) | join('\n'), 'color': color_of[r.status] | default('ink'), 'bold': true}]] -%}
 {%- endfor -%}
-{%- set doc.blocks = doc.blocks + [{'type': 'subbar', 'text': n.i ~ '. Package Versions'},
+{%- set doc.blocks = doc.blocks + [{'type': 'label', 'text': group_label(h, w), 'tone': group_tone(h, w)},
       {'type': 'table', 'columns': ['Package', 'Installed', 'Latest available', 'Status'], 'rows': acc.rows}] -%}
+{%- endfor -%}
 
 {%- if hv.pkg_server_errors | default([]) -%}
 {%- set n.i = n.i + 1 -%}

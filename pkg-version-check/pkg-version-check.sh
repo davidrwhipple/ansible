@@ -51,6 +51,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
 readonly SETTINGS="${HERE}/settings/settings.yml"
+readonly DEFAULT_INVENTORY="${HERE}/input/inventory.ini"
+readonly EXAMPLE_INVENTORY="${HERE}/input/inventory.example.ini"
 readonly PKG_RE='^[A-Za-z0-9][A-Za-z0-9._+:~-]*$'
 readonly EMAIL_RE='^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$'
 printf -v LINE '%78s' ''
@@ -58,7 +60,7 @@ LINE="${LINE// /=}"
 readonly LINE
 
 # Settings from the command line (see parse_options).
-inventory="${HERE}/input/inventory.ini"
+inventory="${DEFAULT_INVENTORY}"
 limit=""
 yes=false
 ask_password=false
@@ -158,6 +160,17 @@ email_to() {
   else
     setting pkg_email_to
   fi
+}
+
+#######################################
+# The first time: makes your own input/inventory.ini from the example (git
+# ignores it, so your servers never go into the repository).
+#######################################
+make_inventory() {
+  [[ "${inventory}" == "${DEFAULT_INVENTORY}" && ! -e "${DEFAULT_INVENTORY}" ]] || return 0
+  [[ -f "${EXAMPLE_INVENTORY}" ]] || return 0
+  cp "${EXAMPLE_INVENTORY}" "${DEFAULT_INVENTORY}" \
+    && echo "Made your list of servers: ${DEFAULT_INVENTORY} (from the example)."
 }
 
 #######################################
@@ -346,6 +359,7 @@ print(json.dumps({"pkg_packages": sys.stdin.read().split(),
 main() {
   local rc
   parse_options "$@"
+  make_inventory
   check_setup
   get_packages
   choose_report_folder

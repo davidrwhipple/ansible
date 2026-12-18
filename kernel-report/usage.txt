@@ -1,0 +1,268 @@
+KERNEL-REPORT                                               how to use it
+==========================================================================
+
+    WHAT THIS TOOL DOES
+    WORDS YOU WILL SEE
+    SETUP (do once)
+    RUNNING IT
+    READING THE REPORT
+    WHEN SOMETHING GOES WRONG
+    OPTIONS, SETTINGS AND FILES
+    SETTING IT UP AT ANOTHER CLIENT
+
+
+WHAT THIS TOOL DOES
+-------------------
+
+  For every server in your list it finds:
+
+      - the last 3 kernel updates (newest first), and when each one was
+        installed
+      - the last time the server was rebooted
+      - the kernel the server is running now
+      - the last time updates were applied (dnf on RHEL, apt on Ubuntu)
+      - RHEL only: whether the kernel is locked (held back from updates)
+
+  and writes ONE report covering every server: text, web page (HTML) and
+  PDF. It can email it.
+
+  It changes NOTHING on the servers, and it needs no sudo password.
+
+  Works on RHEL 8, 9, 10 (and Rocky, AlmaLinux, Oracle Linux, CentOS
+  Stream) and Ubuntu.
+
+
+WORDS YOU WILL SEE
+------------------
+
+  kernel         the core of the operating system. A new kernel is only
+                 used after a reboot.
+  running kernel the kernel in use right now (the same as  uname -r )
+  locked         the kernel is held back: updates will not install a new
+                 one (dnf versionlock, or an exclude= line)
+  inventory      a text file listing the servers
+  Ansible host   the Linux machine you run this tool FROM
+  Ansible        the program that logs in to the servers and asks them.
+                 You do not need to know it: kernel-report.sh runs it
+
+
+SETUP (do once)
+---------------
+
+  1. Check this machine has what the tool needs:
+
+        $ cd ~/kernel-report
+        $ ./kernel-report.sh --check
+
+     Every line should say [ OK ]. A [MISS] line says how to fix it.
+     (The first time, this also makes your server list, input/inventory.ini.)
+
+  2. Your SSH key must let you log in to every server. Test one:
+
+        $ ssh rhel01.example.com
+
+     You should get in WITHOUT a password. Type  exit  to come back.
+     If it asks for a password, copy your key there once:
+
+        $ ssh-copy-id rhel01.example.com
+
+  3. List your servers, one per line, in  input/inventory.ini . RHEL
+     servers go under [rhel_hosts], Ubuntu servers under [ubuntu_hosts]:
+
+        $ vi ~/kernel-report/input/inventory.ini
+
+     In vi: press  i  to type; when done press  Esc  then type  :wq  and
+     Enter. It should then look like this:
+
+        [rhel_hosts]
+        rhel01.example.com
+        rhel02.example.com
+
+        [ubuntu_hosts]
+        ubuntu01.example.com
+
+     A server whose name is not in DNS gets its address too:
+
+        rhel02.example.com  ip=192.168.1.20
+
+  4. Optional, in settings/settings.yml:
+
+        report_customer_name: "Acme Corp"     on top of every report
+        report_email_to: "ops@example.com"    email every report there
+
+     Then check again:   ./kernel-report.sh --check
+
+
+RUNNING IT
+----------
+
+  Go to your reports folder first (reports are saved where you are):
+
+        $ cd ~/patch-reports
+
+  Then type:
+
+        $ ~/kernel-report/kernel-report.sh
+
+  You see what it is about to do, then it runs. Nothing is asked.
+
+  Only the RHEL servers, or only the Ubuntu servers:
+
+        $ ~/kernel-report/kernel-report.sh --rhel
+        $ ~/kernel-report/kernel-report.sh --ubuntu
+
+  Only some servers:
+
+        $ ~/kernel-report/kernel-report.sh -l rhel01,rhel02
+
+  Email the report as well:
+
+        $ ~/kernel-report/kernel-report.sh --email you@example.com
+
+  At the end it prints where the report is, and the line to type to read
+  it, e.g.:
+
+        NEXT, to read the report, type:   less -S ~/patch-reports/2026-12-18-kernel-report/kernel-report-all-20261218-095522.txt
+
+  (In less: space = next page, q = quit. The table is wide: press the
+  right arrow key to see more of it.) The .html and .pdf files are in the
+  same folder: open them in a web browser / PDF reader, or attach them to
+  an email or ticket.
+
+
+READING THE REPORT
+------------------
+
+  The text, web page and PDF reports have the same parts:
+
+  The top          when it was made, the time zone of every date and
+                   time, how many servers were checked and how many FAILED
+  SUMMARY          ONE line per server, newest "last OS update" first:
+                     SERVER COUNT   1, 2, 3 ...
+                     HOST           the server
+                     OS             e.g. RedHat 8.10, Ubuntu 24.04
+                     LAST REBOOT    when it was last started
+                     LAST OS UPDATE when updates were last applied
+                     LAST KERNEL UPDATE  when the newest kernel was installed
+                     KERNEL LOCKED  yes / no (n/a on Ubuntu)
+                     RUNNING KERNEL the kernel in use now
+  DETAILS          one part per server: the same, plus the last 3 kernels
+                   with the date each was installed, and how the last
+                   update was run
+
+  Things to look for:
+
+    LAST KERNEL UPDATE is AFTER LAST REBOOT
+        A new kernel is installed but not in use yet: the server needs a
+        reboot to run it.
+    KERNEL LOCKED  yes
+        Updates will not install a new kernel. DETAILS says why
+        (versionlock, or the file with the exclude= line).
+    FAILED
+        The server could not be checked. See WHEN SOMETHING GOES WRONG.
+
+
+WHEN SOMETHING GOES WRONG
+-------------------------
+
+  FAILED, and the log says "Could not resolve hostname"
+      The name is not in DNS. Add  ip=<address>  on its line in the
+      inventory.
+
+  FAILED, and the log says "Host key verification failed"
+      You have never logged in to it by that name or address. Log in once
+      by hand and answer  yes :   ssh <the name or address>
+
+  FAILED, and the log says "Permission denied"
+      Your key is not on that server yet:   ssh-copy-id <server>
+
+  FAILED, and the log says "This playbook is for RHEL only" (or Ubuntu)
+      The server is under the wrong heading in the inventory: move it
+      under [rhel_hosts] or [ubuntu_hosts].
+
+  "no servers selected"
+      input/inventory.ini has no servers (or none under the heading you
+      asked for with --rhel / --ubuntu). See SETUP, step 3.
+
+  Email: WARNING: NOT sent
+      This machine cannot send mail (no sendmail, or it is not set up).
+      The report is still saved, and so is the email, as a .eml file next
+      to it: open it in a mail program, or send it later with
+          /usr/sbin/sendmail -t -oi < THE-FILE.eml
+
+  PDF: not made
+      The text and web page reports are still complete. The message
+      after "PDF: not made" says why.
+
+  "No report was written"
+      No server could be checked at all (so nothing is emailed either).
+      Read the log it names.
+
+  The run log (everything Ansible did) is in the report folder:
+  kernel-report-<date-time>.log . To find an error in it, type:
+
+        $ grep -i -A3 'fatal\|unreachable' <the log file>
+
+
+OPTIONS, SETTINGS AND FILES
+---------------------------
+
+  kernel-report.sh [options]
+
+    --rhel         only the servers under [rhel_hosts]
+    --ubuntu       only the servers under [ubuntu_hosts]
+    -i FILE        the list of servers (default: input/inventory.ini)
+    -l NAMES       only these servers, e.g. -l rhel01,ubuntu01
+    -o DIR         put the report folder here (default: where you are)
+    --email ADDR   email the report to ADDR
+    --no-email     do not email it (even if report_email_to is set)
+    --check        only check this machine has what the tool needs
+    -h             help
+    -- ...         anything after  --  goes to ansible-playbook, e.g.
+                   -- -e report_tz=Europe/London
+
+  Exit status: 0 = every server answered; not 0 = some FAILED (the report
+  is still written).
+
+  Settings: settings/settings.yml (each one is explained there):
+    report_tz              the time zone of every date and time in the
+                           report (default: this machine's)
+    report_customer_name   "Prepared for" on the reports, and in the email
+    report_email_to        email every report here ("" = no)
+    report_email_cc        and a copy to these
+    report_email_from, report_email_from_name, report_sendmail_program
+
+  Files:
+    kernel-report.sh        the one script you run
+    input/inventory.ini     your servers (yours: git ignores it; made from
+                            input/inventory.example.ini the first time)
+    settings/settings.yml   the settings
+    ansible/                the playbooks (one for all systems, one each
+                            for RHEL and Ubuntu), ansible.cfg, the report
+                            step they share (tasks/report.yml) and the
+                            report templates (templates/)
+    lib/                    make-pdf.py draws the PDF, send-report.sh builds
+                            and sends the email (the same programs as
+                            pkg-version-check)
+
+  Reports: <where you are>/<YYYY-MM-DD>-kernel-report/
+             kernel-report-<all|rhel|ubuntu>-<YYYYMMDD-HHMMSS>.txt / .html / .pdf
+             kernel-report-<all|rhel|ubuntu>-<YYYYMMDD-HHMMSS>.eml   (when emailed)
+             kernel-report-<YYYYMMDD-HHMMSS>.log
+  Never inside the tool's folder: from there they go to ~/kernel-report-reports/.
+
+
+SETTING IT UP AT ANOTHER CLIENT
+-------------------------------
+
+  On the other client's Ansible host:
+
+        $ git clone <the repository address>
+        $ cd ansible/kernel-report
+        $ ./kernel-report.sh --check
+
+  and follow SETUP above. Nothing about a client is in git: the server
+  list (input/inventory.ini) is made from the example on the first run,
+  and reports are never saved inside the tool's folder. Keep
+  report_customer_name and report_email_to in settings/settings.yml empty
+  in git.

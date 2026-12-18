@@ -9,7 +9,7 @@
                                           version (N = how many)
                     Up to date            all of them are the newest
                     Not in repos          installed, but in no repository
-                    N/A                   nothing installed matches
+                    N/A - Not installed   nothing installed matches
                     -                     not known (UNREACHABLE / FAILED)
       updates   one entry per package with an update available:
                   server, package, installed, latest
@@ -34,7 +34,7 @@
       'latest': ('Update available (' ~ upd | length ~ ')') if upd
                 else 'Up to date' if worst.s == 'UP TO DATE'
                 else 'Not in repos' if worst.s == 'NOT IN REPOS'
-                else 'N/A' if worst.s in ['NOT INSTALLED', 'NOT FOUND']
+                else 'N/A - Not installed' if worst.s in ['NOT INSTALLED', 'NOT FOUND']
                 else '-'}] -%}
 {%- for r in upd %}{% set acc.updates = acc.updates + [{'server': h, 'package': r.package,
       'installed': r.installed_display, 'latest': r.latest_display}] %}{% endfor -%}

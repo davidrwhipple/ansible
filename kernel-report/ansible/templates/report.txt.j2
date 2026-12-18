@@ -1,0 +1,74 @@
+{#- Text report: one summary file covering every server.
+    The rows come from templates/rows.j2 (kr_rows), sorted and numbered.
+    The HTML and PDF reports have the same sections, in the same order:
+      the top, SUMMARY (one line per server), DETAILS (per server).
+    Each column is as wide as its longest value, so the table stays lined
+    up whatever the host names or kernel versions. -#}
+{% set rows = kr_rows %}
+{% set customer = report_customer_name | default('') | trim %}
+{% set heads = ['SERVER COUNT', 'HOST', 'OS', 'LAST REBOOT', 'LAST OS UPDATE', 'LAST KERNEL UPDATE', 'KERNEL LOCKED', 'RUNNING KERNEL'] %}
+{% set keys = ['num', 'host', 'os', 'boot', 'dnf', 'upd', 'lock', 'kern'] %}
+{% set w = [] %}
+{% for k in keys %}
+{% set _ = w.append(([heads[loop.index0] | length] + (rows | map(attribute=k) | map('length') | list)) | max) %}
+{% endfor %}
+{% set bar = [w | sum + 2 * (w | length - 1) + 2, 60] | max %}
+{{ '=' * bar }}
+ KERNEL UPDATE REPORT
+{{ '=' * bar }}
+{% if customer %}
+ Prepared for  : {{ customer }}
+{% endif %}
+ Generated     : {{ report_time }}
+ Times         : all dates and times are in time zone {{ report_tz }}
+ Playbook      : {{ ansible_play_name }}
+ Hosts checked : {{ rows | length }}
+ FAILED        : {{ rows | rejectattr('ok') | list | length }}
+
+{{ '-' * bar }}
+ SUMMARY
+{{ '-' * bar }}
+{% set cells = [] %}{% for k in keys %}{% set _ = cells.append(heads[loop.index0].ljust(w[loop.index0])) %}{% endfor %}
+ {{ (cells | join('  ')).rstrip() }}
+{% set cells = [] %}{% for k in keys %}{% set _ = cells.append('-' * w[loop.index0]) %}{% endfor %}
+ {{ cells | join('  ') }}
+{% for r in rows %}
+{% set cells = [] %}{% for k in keys %}{% set _ = cells.append(r[k].ljust(w[loop.index0])) %}{% endfor %}
+ {{ (cells | join('  ')).rstrip() }}
+{% endfor %}
+
+{{ '-' * bar }}
+ DETAILS
+{{ '-' * bar }}
+{% for r in rows %}
+
+ {{ r.host }}
+{% if r.ok %}
+   OS                 : {{ r.os }}
+   Last reboot        : {{ r.boot_full }}
+{% if r.has_dnf %}
+   Last OS update     : {{ r.dnf_full }} ({{ r.dnf_detail }})
+{% endif %}
+   Last kernel update : {{ r.upd_full }}
+{% if r.has_lock %}
+   Kernel locked      : {{ ('yes - ' ~ r.locked_why) if r.locked else 'no' }}
+{% endif %}
+   Running kernel     : {{ r.kern }}
+   Last 3 kernel updates (newest first):
+{% set kw = ([0] + (r.kernels | map('length') | list)) | max %}
+{% for k in r.kernels %}
+     {{ loop.index }}. {{ k.ljust(kw) }}  {{ r.kernel_dates[loop.index0].split() | join(' ') }}
+{% endfor %}
+{% else %}
+   Status             : FAILED - host was unreachable or a step failed.
+{% if kernel_report_log | default('') %}
+                        The error is in the log: {{ kernel_report_log }}
+{% else %}
+                        See the ansible-playbook output for the error.
+{% endif %}
+{% endif %}
+{% endfor %}
+
+{{ '=' * bar }}
+ End of report
+{{ '=' * bar }}

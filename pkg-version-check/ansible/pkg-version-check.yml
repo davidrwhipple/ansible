@@ -238,7 +238,7 @@
           ==============================================================================
            PACKAGE VERSION REPORT WRITTEN
           ==============================================================================
-           {{ pkg_servers | length }} server(s), {{ pkg_packages | join(', ') }}: {{ pkg_found_total }} package(s) found installed, {{ pkg_summary.updates | length }} with an update
+           {{ pkg_servers | length }} server(s), {{ pkg_packages | join(', ') }}: {{ pkg_found_total }} package(s) analyzed, {{ pkg_summary.updates | length }} with an update
           {% for s in pkg_status_order if pkg_counts[s] | int > 0 %}     {{ '%3d' | format(pkg_counts[s] | int) }} {{ s }}
           {% endfor %}
 

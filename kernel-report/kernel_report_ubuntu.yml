@@ -1,0 +1,292 @@
+---
+# =====================================================================
+# kernel_report_ubuntu.yml
+#
+# PURPOSE:
+#   Log in to one or more Ubuntu hosts and report:
+#     1. The last 3 kernel updates (newest first)
+#     2. The date each of those kernels was installed
+#     3. The last time the host was rebooted
+#     4. The kernel the host is running now
+#     5. The last time apt applied updates (from /var/log/apt/history.log)
+#
+# ROOT / SUDO:
+#   NOT needed. Every command used here can be run by a normal user.
+#   That is why "become: false" is set below.
+#
+# HOW TO RUN:
+#   ansible-playbook -i inventory.ini kernel_report_ubuntu.yml
+#
+#   Run against a single host:
+#   ansible-playbook -i inventory.ini kernel_report_ubuntu.yml --limit <hostname>
+# =====================================================================
+
+- name: Kernel update report (Ubuntu)
+  hosts: ubuntu_hosts
+  become: false          # No sudo / root needed
+  # Show every date and time in Pacific Time, whatever timezone the host
+  # itself is set to. uptime, date, rpm, dnf and stat all print their times
+  # in the zone named by TZ. Each time is stamped PST (winter) or PDT
+  # (summer, daylight saving time).
+  environment:
+    TZ: America/Los_Angeles
+  gather_facts: true     # Collects basic facts such as OS version and running kernel
+
+  tasks:
+
+    # -----------------------------------------------------------------
+    # STEP 0: Safety check - stop on this host if it is not Ubuntu/Debian.
+    # -----------------------------------------------------------------
+    - name: "Step 0 - Make sure this is an Ubuntu (Debian-family) host"
+      ansible.builtin.assert:
+        that: ansible_os_family == "Debian"
+        fail_msg: "This playbook is for Ubuntu only. This host is {{ ansible_distribution }}."
+        quiet: true
+
+    # -----------------------------------------------------------------
+    # STEP 1: Get the list of installed kernels, newest first.
+    #
+    #   Ubuntu has no "rpm -q kernel --last" equivalent, and dpkg does not
+    #   record install dates. Instead we use the file dpkg writes when it
+    #   installs each kernel package:
+    #       /var/lib/dpkg/info/linux-image-<version>.list
+    #   That file's modification time is the kernel's install date.
+    #
+    #   The same command, run by hand on the host:
+    #       ls -lt /var/lib/dpkg/info/linux-image-*.list
+    #
+    #   Output is one line per kernel: "<version>   <install date>",
+    #   where <version> matches "uname -r" (for example 5.15.0-91-generic).
+    # -----------------------------------------------------------------
+    - name: "Step 1 - Get installed kernels sorted by install date"
+      ansible.builtin.shell: |
+        cd /var/lib/dpkg/info &&
+        stat -c '%Y|%n' linux-image-*.list 2>/dev/null \
+          | grep -E '\|linux-image-(unsigned-)?[0-9]' \
+          | sort -t'|' -k1,1nr \
+          | awk -F'|' '{ n=$2; sub(/\.list$/,"",n); sub(/:.*$/,"",n);
+                         sub(/^linux-image-(unsigned-)?/,"",n);
+                         print n "|" $1 }' \
+          | while IFS='|' read -r n t; do
+              printf '%-35s %s\n' "$n" "$(date -d "@$t" '+%Y-%m-%d %H:%M:%S %Z')"
+            done
+      register: kernel_history
+      changed_when: false        # Read-only command; it changes nothing
+
+    # -----------------------------------------------------------------
+    # STEP 2: Get the date and time the host last booted.
+    #
+    #   The same command, run by hand on the host:
+    #       date -d "$(uptime -s)" '+%Y-%m-%d %H:%M:%S %Z'
+    # -----------------------------------------------------------------
+    - name: "Step 2 - Get the last reboot (boot) time"
+      ansible.builtin.shell: date -d "$(uptime -s)" '+%Y-%m-%d %H:%M:%S %Z'
+      register: last_boot
+      changed_when: false        # Read-only command; it changes nothing
+
+    # -----------------------------------------------------------------
+    # STEP 2b: When were updates last applied with apt?
+    #
+    #   The same information, read by hand on the host:
+    #       less /var/log/apt/history.log
+    #
+    #   We take the newest apt run that UPGRADED packages (an "Upgrade:"
+    #   line), however it was run (apt upgrade by hand, Ansible, or
+    #   unattended-upgrades). Older rotated logs (history.log.N.gz) are
+    #   read too. These files are readable without sudo.
+    #
+    #   If apt history is empty or cannot be read, fall back to the newest
+    #   package install time from the files in /var/lib/dpkg/info.
+    #
+    #   Output: date | "apt" | command line | packages changed
+    # -----------------------------------------------------------------
+    - name: "Step 2b - Get the last time apt applied updates"
+      ansible.builtin.shell: |
+        # Read every apt history log, oldest first (rotated logs are gzipped).
+        logs=$(ls /var/log/apt/history.log.* 2>/dev/null | sort -V -r)
+        line=$(for f in $logs /var/log/apt/history.log; do
+                 [ -r "$f" ] && zcat -f "$f" 2>/dev/null
+               done | awk '
+          /^Start-Date:/  { d = $2 " " substr($3, 1, 5); c = "automatic, no command line"; n = 0; u = 0 }
+          /^Commandline:/ { c = substr($0, 14) }
+          /^(Install|Upgrade):/ { s = $0; n += gsub(/\), /, "", s) + 1; if ($1 == "Upgrade:") u = 1 }
+          /^End-Date:/    { if (u) { D = d; C = c; N = n } }
+          END             { if (D != "") print D "|apt|" C "|" N }')
+        if [ -n "$line" ]; then
+          # apt logs the host local time (its own timezone); convert it to PT.
+          d=$(echo "$line" | cut -d'|' -f1)
+          d=$(date -d "@$(env -u TZ date -d "$d" +%s)" '+%Y-%m-%d %H:%M %Z')
+          echo "$d|$(echo "$line" | cut -d'|' -f2-)"
+        else
+          t=$(stat -c '%Y' /var/lib/dpkg/info/*.list | sort -n | tail -1)
+          echo "$(date -d @$t '+%Y-%m-%d %H:%M %Z')|dpkg||"
+        fi
+      register: last_apt
+      changed_when: false        # Read-only command; it changes nothing
+
+    # -----------------------------------------------------------------
+    # STEP 3: Keep only the 3 newest kernels from Step 1.
+    # -----------------------------------------------------------------
+    - name: "Step 3 - Keep only the last 3 kernel updates"
+      ansible.builtin.set_fact:
+        last_3_kernels: "{{ kernel_history.stdout_lines[:3] }}"
+
+    # -----------------------------------------------------------------
+    # STEP 4: Note the newest installed kernel and the running kernel.
+    #
+    #   - The newest installed kernel is the first word of the first line in Step 1.
+    #   - The running kernel comes from gathered facts (same as "uname -r").
+    # -----------------------------------------------------------------
+    - name: "Step 4 - Note the newest installed kernel and the running kernel"
+      ansible.builtin.set_fact:
+        newest_kernel: "{{ kernel_history.stdout_lines[0].split()[0] }}"
+        running_kernel: "{{ ansible_kernel }}"
+
+    # -----------------------------------------------------------------
+    # STEP 5: Print the report.
+    # -----------------------------------------------------------------
+    - name: "Step 5 - Show the report"
+      ansible.builtin.debug:
+        msg:
+          - "Host            : {{ inventory_hostname }}"
+          - "OS              : {{ ansible_distribution }} {{ ansible_distribution_version }}"
+          - "Last reboot     : {{ last_boot.stdout }}"
+          - "Last OS update  : {{ last_apt.stdout.split('|')[0] }}"
+          - "Running kernel  : {{ running_kernel }}"
+          - "Last 3 kernel updates (newest first) and install dates:"
+          - "{{ last_3_kernels }}"
+
+    # -----------------------------------------------------------------
+    # STEP 6: Save this host's results so they can go in the summary file.
+    # -----------------------------------------------------------------
+    - name: "Step 6 - Save this host's results for the summary file"
+      ansible.builtin.set_fact:
+        rpt_os: "{{ ansible_distribution }} {{ ansible_distribution_version }}"
+        rpt_last_boot: "{{ last_boot.stdout }}"
+        rpt_updated: "{{ kernel_history.stdout_lines[0].split()[1:4] | join(' ') }}"
+        rpt_dnf: "{{ last_apt.stdout.split('|')[0] }}"
+        rpt_dnf_detail: >-
+          {{ 'no apt history readable; newest package install from dpkg'
+             if last_apt.stdout.split('|')[1] == 'dpkg'
+             else 'apt history, "' ~ last_apt.stdout.split('|')[2]
+                  ~ '", ' ~ last_apt.stdout.split('|')[3] ~ ' packages' }}
+        rpt_running: "{{ running_kernel }}"
+        rpt_kernels: "{{ last_3_kernels }}"
+
+    # Sort key for the summary file: the last OS update date
+    # (YYYY-MM-DD HH:MM), which sorts correctly as plain text.
+    - name: "Build the sort key for the summary file"
+      ansible.builtin.set_fact:
+        rpt_sort_key: "{{ rpt_dnf | default('') }}"
+
+    # -----------------------------------------------------------------
+    # STEP 7: Pick the summary file name (once for the whole run).
+    #
+    #   The file is written on the machine RUNNING Ansible (not on the
+    #   hosts being checked), in /tmp, with the date and time in the name:
+    #       /tmp/kernel_report_ubuntu_YYYYMMDD_HHMMSS.txt
+    # -----------------------------------------------------------------
+    - name: "Step 7 - Pick the summary file name"
+      ansible.builtin.set_fact:
+        report_time: "{{ lookup('pipe', \"TZ=America/Los_Angeles date '+%Y-%m-%d %H:%M:%S %Z'\") }}"
+        report_file: "/tmp/kernel_report_ubuntu_{{ lookup('pipe', \"TZ=America/Los_Angeles date '+%Y%m%d_%H%M%S'\") }}.txt"
+      run_once: true
+
+    # -----------------------------------------------------------------
+    # STEP 8: Write one tidy summary file covering every host.
+    #
+    #   - "delegate_to: localhost" = write it on the Ansible machine
+    #   - "run_once: true"         = write it once, not once per host
+    #   - "changed_when: false"    = this writes only on the Ansible machine,
+    #                                 so it is not shown as a change. Without
+    #                                 it, the PLAY RECAP would list the first
+    #                                 host as "changed=1" even though nothing
+    #                                 on that host was changed.
+    #   - Hosts that could not be reached or failed are listed as FAILED.
+    #   - Hosts are sorted by their last OS update (newest first),
+    #     then by hostname (A-Z) when the dates are the same.
+    #   - SERVER COUNT numbers the rows 1, 2, 3... in that sorted order.
+    #   - Each column is as wide as its longest value, so the table
+    #     stays lined up whatever the host names or kernel versions.
+    # -----------------------------------------------------------------
+    - name: "Step 8 - Write the summary file on the Ansible machine"
+      ansible.builtin.copy:
+        dest: "{{ report_file }}"
+        mode: "0644"
+        content: |
+          {% macro ts(v) %}{{ (v[:16] ~ ' ' ~ v.split()[-1]) if v | length > 16 else v }}{% endmacro %}
+          {% set rows = [] %}
+          {% for h in ansible_play_hosts_all %}
+          {% set hv = hostvars[h] %}
+          {% set _ = rows.append({'host': h, 'os': hv.rpt_os | default('-'), 'boot': ts(hv.rpt_last_boot | default('-')), 'upd': ts(hv.rpt_updated | default('-')), 'kern': hv.rpt_running | default('FAILED') | regex_replace('^kernel-', ''), 'ok': hv.rpt_running is defined, 'key': hv.rpt_sort_key | default(''), 'dnf': ts(hv.rpt_dnf | default('n/a')) if hv.rpt_running is defined else '-', 'lock': ('n/a' if hv.rpt_locked is not defined else 'yes' if hv.rpt_locked | bool else 'no') if hv.rpt_running is defined else '-'}) %}
+          {% endfor %}
+          {% set rows = rows | sort(attribute='host') | sort(attribute='key', reverse=true) %}
+          {% for r in rows %}{% set _ = r.update({'num': loop.index | string}) %}{% endfor %}
+          {% set heads = ['SERVER COUNT', 'HOST', 'OS', 'LAST REBOOT', 'LAST OS UPDATE', 'LAST KERNEL UPDATE', 'KERNEL LOCKED', 'RUNNING KERNEL'] %}
+          {% set keys = ['num', 'host', 'os', 'boot', 'dnf', 'upd', 'lock', 'kern'] %}
+          {% set w = [] %}
+          {% for k in keys %}
+          {% set _ = w.append(([heads[loop.index0] | length] + (rows | map(attribute=k) | map('length') | list)) | max) %}
+          {% endfor %}
+          {% set bar = [w | sum + 2 * (w | length - 1) + 2, 60] | max %}
+          {{ '=' * bar }}
+           KERNEL UPDATE REPORT
+          {{ '=' * bar }}
+           Generated     : {{ report_time }}
+           Times         : all dates and times are Pacific Time (PST / PDT)
+           Playbook      : {{ ansible_play_name }}
+           Hosts checked : {{ rows | length }}
+           FAILED        : {{ rows | rejectattr('ok') | list | length }}
+
+          {{ '-' * bar }}
+           SUMMARY
+          {{ '-' * bar }}
+          {% set cells = [] %}{% for k in keys %}{% set _ = cells.append(heads[loop.index0].ljust(w[loop.index0])) %}{% endfor %}
+           {{ (cells | join('  ')).rstrip() }}
+          {% set cells = [] %}{% for k in keys %}{% set _ = cells.append('-' * w[loop.index0]) %}{% endfor %}
+           {{ cells | join('  ') }}
+          {% for r in rows %}
+          {% set cells = [] %}{% for k in keys %}{% set _ = cells.append(r[k].ljust(w[loop.index0])) %}{% endfor %}
+           {{ (cells | join('  ')).rstrip() }}
+          {% endfor %}
+
+          {{ '-' * bar }}
+           DETAILS
+          {{ '-' * bar }}
+          {% for r in rows %}
+          {% set hv = hostvars[r.host] %}
+
+           {{ r.host }}
+          {% if r.ok %}
+             OS                 : {{ hv.rpt_os }}
+             Last reboot        : {{ hv.rpt_last_boot }}
+          {% if hv.rpt_dnf is defined %}
+             Last OS update     : {{ hv.rpt_dnf }} ({{ hv.rpt_dnf_detail }})
+          {% endif %}
+             Last kernel update : {{ hv.rpt_updated }}
+          {% if hv.rpt_locked is defined %}
+             Kernel locked      : {{ ('yes - ' ~ hv.rpt_locked_why) if hv.rpt_locked | bool else 'no' }}
+          {% endif %}
+             Running kernel     : {{ r.kern }}
+             Last 3 kernel updates (newest first):
+          {% set kw = ([0] + (hv.rpt_kernels | map('regex_replace', '\s.*$', '') | map('length') | list)) | max %}
+          {% for k in hv.rpt_kernels %}
+               {{ loop.index }}. {{ k.split()[0].ljust(kw) }}  {{ k.split()[1:] | join(' ') }}
+          {% endfor %}
+          {% else %}
+             Status             : FAILED - host was unreachable or a step failed.
+                                  See the ansible-playbook output for the error.
+          {% endif %}
+          {% endfor %}
+
+          {{ '=' * bar }}
+           End of report
+          {{ '=' * bar }}
+      delegate_to: localhost
+      run_once: true
+      changed_when: false        # Only writes the local report; no host is changed
+
+    - name: "Step 8 - Tell the user where the summary file is"
+      ansible.builtin.debug:
+        msg: "Summary file written to: {{ report_file }}"
+      run_once: true

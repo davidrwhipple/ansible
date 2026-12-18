@@ -1,0 +1,70 @@
+---
+# Run step e, RHEL and rebuilds: "dnf update", then read what dnf did.
+# Fills in patch_updates with: pre (state before), changed, transaction,
+# history_id, return_code, history, upgraded, installed, removed,
+# log_problems (errors in dnf.rpm.log) and log_notes (config files to review).
+- name: Record the state before the update
+  ansible.builtin.shell: |
+    printf '{"boot_id":"%s","kernel":"%s","history_marker":"%s","log_lines":"%s"}\n' \
+      "$(cat /proc/sys/kernel/random/boot_id)" "$(uname -r)" \
+      "$(dnf -q history list 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $1; exit}')" \
+      "$(wc -l < /var/log/dnf.rpm.log 2>/dev/null || echo 0)"
+  environment:
+    LC_ALL: C
+  become: true
+  changed_when: false
+  register: result_state_before
+
+- name: Keep the state before the update
+  ansible.builtin.set_fact:
+    patch_updates: "{{ patch_updates | combine({'pre': result_state_before.stdout | from_json}) }}"
+
+- name: Run dnf update (can take a while)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_cache: true
+    exclude: "{{ patch_packages_to_skip }}"
+  become: true
+  async: "{{ patch_update_timeout_seconds | int }}"
+  poll: 15
+  register: result_dnf_update
+
+- name: Read the dnf history entry for this update
+  ansible.builtin.shell: |
+    id=$(dnf -q history list 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $1; exit}')
+    echo "ID=$id"
+    if [ -n "$id" ] && [ "$id" != "{{ patch_updates.pre.history_marker }}" ]; then dnf history info "$id"; fi
+  environment:
+    LC_ALL: C
+  become: true
+  changed_when: false
+  register: result_dnf_history
+
+# Only the lines added by this update (the line count was saved before it).
+- name: Look for problems in the new dnf.rpm.log lines
+  ansible.builtin.shell: |
+    tail -n +{{ patch_updates.pre.log_lines | int + 1 }} /var/log/dnf.rpm.log 2>/dev/null \
+      | grep -v ' SUBDEBUG ' | grep -iE 'error|fail|scriptlet|warning' | tail -n 100
+  become: true
+  changed_when: false
+  failed_when: false
+  register: result_rpm_log
+
+- name: Judge the update
+  ansible.builtin.set_fact:
+    patch_updates: >-
+      {{ patch_updates | combine({
+           'changed': result_dnf_update.changed | default(false),
+           'transaction': _tid != '' and _tid != patch_updates.pre.history_marker,
+           'history_id': _tid,
+           'return_code': (result_dnf_history.stdout | regex_search('Return-Code\s*:\s*(.*)', '\1') | default(['none'], true) | first | trim),
+           'history': result_dnf_history.stdout_lines[1:],
+           'upgraded': result_dnf_history.stdout_lines | select('match', '^\s+Upgrade\s') | list | length,
+           'installed': result_dnf_history.stdout_lines | select('match', '^\s+(Install|Dep-Install)\s') | list | length,
+           'removed': result_dnf_history.stdout_lines | select('match', '^\s+(Removed|Erase|Obsoleted)\s') | list | length,
+           'log_problems': result_rpm_log.stdout_lines | reject('search', '(?i)warning:') | list,
+           'log_notes': result_rpm_log.stdout_lines | select('search', '(?i)warning:') | list,
+           'log_name': 'dnf.rpm.log'}) }}
+  vars:
+    _tid: "{{ (result_dnf_history.stdout_lines | first | default('ID=')).split('=')[1] | trim }}"

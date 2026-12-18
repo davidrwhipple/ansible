@@ -1,0 +1,43 @@
+{#- The short summary of the run, worked out once for all three reports.
+    Printed as JSON (the playbook reads it back with from_json):
+      groups    one entry per server and word searched for:
+                  server, os, match (the word), found (packages installed
+                  that match), up_to_date, updates (with a newer version),
+                  status (the most important status of its packages),
+                  latest: what "Latest available" says on the summary line:
+                    Update available (N)  any of its packages has a newer
+                                          version (N = how many)
+                    Up to date            all of them are the newest
+                    Not in repos          installed, but in no repository
+                    N/A                   nothing installed matches
+                    -                     not known (UNREACHABLE / FAILED)
+      updates   one entry per package with an update available:
+                  server, package, installed, latest
+    The full list of packages is on each server's page.
+    (Jinja rule: lists that a loop adds to live in a "namespace".) -#}
+{%- set rank = {'FAILED': 0, 'UNREACHABLE': 0, 'UPDATE AVAILABLE': 1, 'NOT IN REPOS': 2, 'UP TO DATE': 3,
+                'NOT INSTALLED': 4, 'NOT FOUND': 5} -%}
+{%- set acc = namespace(groups=[], updates=[]) -%}
+{%- for h in pkg_servers -%}
+{%- set hv = hostvars[h] -%}
+{%- for w in pkg_packages -%}
+{%- set rows = hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) | list -%}
+{%- set inst = rows | selectattr('installed') | list -%}
+{%- set upd = inst | selectattr('status', 'equalto', 'UPDATE AVAILABLE') | list -%}
+{%- set worst = namespace(s='-', r=99) -%}
+{%- for r in rows %}{% if rank[r.status] | default(9) < worst.r %}{% set worst.s = r.status %}{% set worst.r = rank[r.status] | default(9) %}{% endif %}{% endfor -%}
+{%- set acc.groups = acc.groups + [{'server': h, 'os': hv.pkg_os_name | default('-'), 'match': w,
+      'found': inst | length,
+      'up_to_date': inst | selectattr('status', 'equalto', 'UP TO DATE') | list | length,
+      'updates': upd | length,
+      'status': worst.s,
+      'latest': ('Update available (' ~ upd | length ~ ')') if upd
+                else 'Up to date' if worst.s == 'UP TO DATE'
+                else 'Not in repos' if worst.s == 'NOT IN REPOS'
+                else 'N/A' if worst.s in ['NOT INSTALLED', 'NOT FOUND']
+                else '-'}] -%}
+{%- for r in upd %}{% set acc.updates = acc.updates + [{'server': h, 'package': r.package,
+      'installed': r.installed_display, 'latest': r.latest_display}] %}{% endfor -%}
+{%- endfor -%}
+{%- endfor -%}
+{{ {'groups': acc.groups, 'updates': acc.updates} | to_json }}

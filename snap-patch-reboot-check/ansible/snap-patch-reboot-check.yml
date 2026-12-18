@@ -1,0 +1,516 @@
+---
+# snap-patch-reboot-check.yml
+#
+# For every server in the inventory, ONE AT A TIME (the names listed on their
+# own, or under [patch_targets]):
+#   1. pre-flight   Ansible host: 1-requirements.sh (run by 7-run.sh); server:
+#                   SSH + sudo work, supported OS, it is not the Ansible host
+#   2. vCenter      find the VM, confirm it is this server, plan the snapshot
+#   3. space        dnf --assumeno to size the update; check free space/inodes
+#   4. snapshot     take a snapshot (no memory) named snap-patch-reboot-check-YYYYMMDD-HHMMSS-xxxx
+#   5. patch        dnf update; check the dnf transaction and rpm log
+#   6. reboot       only if 5 had no problems; wait until it is back
+#   7. post-check   kernel, systemd, failed services (now and since boot), services, df/inodes
+# then writes a TXT/HTML/PDF report into <run folder>/<date>-snap-patch-reboot-check/
+# and emails it to the requester (asked for by 7-run.sh).
+#
+# Read-only steps (1-3) run before anything is changed. In interactive runs
+# (7-run.sh) the operator is asked before every step and before each next
+# server. A failure on one server never stops the others. See usage.txt.
+
+# ----------------------------------------------------------------------------
+- name: "Snap-patch-reboot-check | set up the run"
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  gather_subset: [min, network]
+  tasks:
+    # The machine running this tool must itself be a supported system
+    # (same list as the servers: patch_supported_systems in settings/settings.yml).
+    - name: Check this machine runs a supported operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution in patch_supported_systems
+          - (ansible_facts.distribution_major_version | int) in patch_supported_systems[ansible_facts.distribution]
+        fail_msg: >-
+          This tool runs only on RHEL 8/9/10 (or Rocky, AlmaLinux, Oracle Linux, CentOS Stream) and
+          Ubuntu 20/22/24/26; this machine is {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}.
+        quiet: true
+
+    - name: Read the request file
+      ansible.builtin.set_fact:
+        patch_request: "{{ lookup('ansible.builtin.file', patch_request_file) | from_json }}"
+
+    - name: Check the request file
+      ansible.builtin.assert:
+        that:
+          - patch_request.requester is mapping
+          - (patch_request.requester.first_name | default('') | string | trim) not in ['', 'CHANGE-ME']
+          - (patch_request.requester.last_name | default('') | string | trim) not in ['', 'CHANGE-ME']
+          - patch_request.requester.email | default('') is match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$')
+          - "'CHANGE-ME' not in (patch_request | to_json)"
+          - (patch_request.cc | default([])) is sequence
+          - (patch_request.cc | default([]) | reject('match', '^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$') | list | length) == 0
+        fail_msg: >-
+          {{ patch_request_file }} must contain requester.first_name, requester.last_name and
+          requester.email (a valid address, no CHANGE-ME placeholders); "cc" must be a list of addresses.
+        quiet: true
+
+    - name: Fix the run time stamp
+      ansible.builtin.set_fact:
+        _stamp: "{{ patch_run_stamp | default(now(fmt='%Y%m%d-%H%M%S')) }}"
+
+    - name: Set run details
+      ansible.builtin.set_fact:
+        patch_run:
+          stamp: "{{ _stamp }}"
+          date: "{{ _stamp[0:4] }}-{{ _stamp[4:6] }}-{{ _stamp[6:8] }}"
+          started: "{{ _stamp[0:4] }}-{{ _stamp[4:6] }}-{{ _stamp[6:8] }} {{ _stamp[9:11] }}:{{ _stamp[11:13] }}:{{ _stamp[13:15] }}"
+          started_epoch: "{{ lookup('ansible.builtin.pipe', 'date +%s') }}"
+          dry_run: "{{ patch_dry_run | bool }}"
+          # A file put on this machine for this run only: a server that has it
+          # IS this machine (run step a). Names and IP addresses cannot prove
+          # that: cloned VMs and shared virtual addresses look alike.
+          marker: "/tmp/.snap-patch-reboot-check-{{ _stamp }}-{{ '%08x' | format(4294967296 | random) }}"
+          # unique per run: date, time to the second, and a random 4-hex tag
+          snap_name: "snap-patch-reboot-check-{{ _stamp[0:8] }}-{{ _stamp[9:15] }}-{{ '%04x' | format(65536 | random) }}"
+          report_dir: "{{ patch_report_folder | default(patch_report_parent_folder ~ '/' ~ _stamp[0:4] ~ '-' ~ _stamp[4:6] ~ '-' ~ _stamp[6:8] ~ '-snap-patch-reboot-check') }}"
+          file_base: "snap-patch-reboot-check-{{ _stamp }}"
+          controller: "{{ ansible_facts.fqdn }}"
+          controller_names: >-
+            {{ ([ansible_facts.hostname, ansible_facts.fqdn, ansible_facts.nodename, 'localhost', '127.0.0.1']
+                + ansible_facts.all_ipv4_addresses | default([])) | map('lower') | unique | list }}
+          user: "{{ lookup('ansible.builtin.env', 'USER') }}"
+
+    - name: Leave this run's marker file on this machine
+      ansible.builtin.copy:
+        content: "snap-patch-reboot-check run {{ patch_run.stamp }}: marks the Ansible host (removed at the end)\n"
+        dest: "{{ patch_run.marker }}"
+        mode: "0644"
+
+    - name: Refuse to write reports inside the tool's folder
+      ansible.builtin.assert:
+        that: not ((patch_run.report_dir | realpath) ~ '/').startswith((playbook_dir | dirname | realpath) ~ '/')
+        fail_msg: >-
+          The report folder {{ patch_run.report_dir }} is inside {{ playbook_dir | dirname }}. Reports contain names,
+          email addresses and server details and must stay outside the tool's folder (it is copied between
+          customers). Run from another folder, or use 7-run.sh (it picks ~/snap-patch-reboot-check-reports).
+        quiet: true
+
+    - name: Check the tools this playbook needs on the Ansible host
+      ansible.builtin.shell: |
+        for t in jq base64 getent {{ patch_govc_program | quote }}; do
+          command -v "$t" >/dev/null 2>&1 || echo "$t"
+        done
+      changed_when: false
+      register: result_tools_check
+
+    - name: Stop if a tool is missing
+      ansible.builtin.assert:
+        that: result_tools_check.stdout_lines | length == 0
+        fail_msg: "Missing on the Ansible host: {{ result_tools_check.stdout_lines | join(', ') }} (see docs/requirements.txt)"
+        quiet: true
+
+    - name: Check for sendmail
+      ansible.builtin.stat:
+        path: "{{ patch_sendmail_program }}"
+      register: result_sendmail_check
+
+    - name: Warn that email cannot be sent
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: {{ patch_sendmail_program }} not found - the report will be saved (including a ready-made
+          .eml file) but not emailed. This machine has no email; this tool does not set it up (see 4-test-email.sh).
+      when: patch_send_email | bool and not result_sendmail_check.stat.exists
+
+    - name: Log in to vCenter
+      ansible.builtin.command: "{{ playbook_dir | dirname }}/lib/vc.sh about"
+      environment: "{{ patch_vcenter_environment }}"
+      changed_when: false
+      register: result_vcenter_about
+
+    - name: Record vCenter details
+      ansible.builtin.set_fact:
+        patch_run: >-
+          {{ patch_run | combine({'vcenter': result_vcenter_about.stdout | from_json,
+                                'datacenter': (result_vcenter_about.stdout | from_json).datacenter,
+                                'sendmail_ok': result_sendmail_check.stat.exists}) }}
+
+    - name: Create the report folder
+      ansible.builtin.file:
+        path: "{{ patch_run.report_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Show run details
+      ansible.builtin.debug:
+        msg:
+          - "{{ 'DRY RUN - no snapshot, update or reboot' if patch_run.dry_run | bool else 'LIVE RUN' }}"
+          - "vCenter: {{ patch_run.vcenter.name }}  datacenter: {{ patch_run.datacenter }}"
+          - "Requester: {{ patch_request.requester.first_name }} {{ patch_request.requester.last_name }} <{{ patch_request.requester.email }}>"
+          - "Report folder: {{ patch_run.report_dir }}"
+
+# ----------------------------------------------------------------------------
+- name: "Snap-patch-reboot-check | process each server"
+  hosts: "{{ patch_server_group | default('patch_targets:ungrouped') }}"
+  gather_facts: false
+  # One server at a time through all 7 steps (-e patch_servers_at_once=N for N at a time).
+  serial: "{{ patch_servers_at_once | default(1) }}"
+  # Keep unreachable servers in the play so they still get a report entry.
+  ignore_unreachable: true
+  vars:
+    patch_run: "{{ hostvars['localhost'].patch_run }}"
+    patch_request: "{{ hostvars['localhost'].patch_request }}"
+    patch_vm_name: "{{ vm_name | default(inventory_hostname.split('.')[0]) }}"
+    patch_files_folder: "{{ playbook_dir | dirname }}/lib"
+    patch_templates_folder: "{{ playbook_dir }}/templates"
+    patch_vcenter_settings: "{{ patch_vcenter_environment | combine({'GOVC_DATACENTER': patch_run.datacenter}) }}"
+    patch_step_names: [preflight, vcenter, space, snapshot, patch, reboot, postcheck]
+    patch_more_servers: >-
+      {{ (ansible_play_hosts_all | length) > (ansible_play_hosts_all.index(ansible_play_batch[-1]) + 1) }}
+  tasks:
+    - name: Record the server list for the report
+      ansible.builtin.set_fact:
+        patch_run_servers: "{{ ansible_play_hosts_all }}"
+      delegate_to: localhost
+      delegate_facts: true
+      run_once: true
+
+    - name: Start this server's record
+      ansible.builtin.set_fact:
+        patch_current_step: preflight
+        patch_steps: {}
+        patch_warnings: []
+        patch_warnings_mark: 0          # warnings before this index belong to earlier steps
+        patch_errors: []
+        patch_failed: false
+        patch_stopped: false
+        patch_skip_to_next_server: false
+        patch_started: "{{ now(fmt='%H:%M:%S') }}"
+        patch_vm: {}
+        patch_snapshot: {}
+        patch_space: []
+        patch_updates: {}
+        patch_reboot: {}
+        patch_after: {}
+
+    - name: Do not start this server - the operator stopped the run
+      ansible.builtin.set_fact:
+        patch_stopped: true
+        patch_steps:
+          preflight: {status: STOPPED, time: "{{ now(fmt='%H:%M:%S') }}", detail: "Not started: the run was stopped by the operator"}
+      when: hostvars['localhost'].patch_stop_whole_run | default(false) | bool
+
+    - name: Snapshot, patch, reboot, check
+      when: not patch_stopped | bool
+      block:
+        - name: "1. Pre-flight"
+          ansible.builtin.include_tasks: tasks/a-preflight.yml
+
+        - name: Checkpoint after run step a
+          ansible.builtin.include_tasks: tasks/gate.yml
+          vars:
+            gate_done: preflight
+            gate_next_stage: vcenter
+            gate_next: "run step b - look up the VM in vCenter (read-only)"
+
+        - name: "2. vCenter - find the VM (asks if the inventory name is not in vCenter)"
+          ansible.builtin.include_tasks: tasks/b-find-vm.yml
+          when: not patch_stopped | bool
+
+        # (the rest of run step b: only if a VM was chosen - you can skip the server above)
+        - name: "2. vCenter - check the VM, plan the snapshot"
+          ansible.builtin.include_tasks: tasks/b-vcenter.yml
+          when: not patch_stopped | bool
+
+        - name: Checkpoint after run step b
+          ansible.builtin.include_tasks: tasks/gate.yml
+          when: not patch_stopped | bool
+          vars:
+            gate_done: vcenter
+            gate_next_stage: space
+            gate_next: "run step c - preview the update (installs nothing) and check free space (read-only)"
+
+        - name: "3. Space"
+          ansible.builtin.include_tasks: tasks/c-space.yml
+          when: not patch_stopped | bool
+
+        - name: Checkpoint after run step c
+          ansible.builtin.include_tasks: tasks/gate.yml
+          when: not patch_stopped | bool
+          vars:
+            gate_done: space
+            gate_next_stage: snapshot
+            gate_next: >-
+              {{ 'run step d - check there is room for the snapshot (dry run: no snapshot is taken)' if patch_run.dry_run | bool
+                 else 'run step d - take a vCenter SNAPSHOT ' ~ patch_run.snap_name }}
+            gate_changes: true
+
+        - name: "4. Snapshot"
+          ansible.builtin.include_tasks: tasks/d-snapshot.yml
+          when: not patch_stopped | bool
+
+        - name: Checkpoint after run step d
+          ansible.builtin.include_tasks: tasks/gate.yml
+          when: not patch_stopped | bool
+          vars:
+            gate_done: snapshot
+            gate_next_stage: "{{ 'postcheck' if patch_run.dry_run | bool else 'patch' }}"
+            gate_next: >-
+              {{ 'run step g - read-only health checks (dry run: run steps e and f are skipped)' if patch_run.dry_run | bool
+                 else 'run step e - INSTALL THE UPDATES (' ~ patch_package_tool ~ ')' }}
+            gate_changes: true
+
+        - name: "5. Patch"
+          ansible.builtin.include_tasks: tasks/e-patch.yml
+          when: not patch_run.dry_run | bool and not patch_stopped | bool
+
+        - name: Checkpoint after run step e
+          ansible.builtin.include_tasks: tasks/gate.yml
+          when: not patch_run.dry_run | bool and not patch_stopped | bool
+          vars:
+            gate_done: patch
+            gate_next_stage: reboot
+            gate_next: >-
+              {{ 'run step f - REBOOT and wait for the server to come back'
+                 if (patch_updates.transaction | default(false) or patch_reboot_even_without_updates | bool) else
+                 'run step f - NO reboot: there were no updates to apply. Answer "r" to reboot anyway.' }}
+            gate_changes: "{{ patch_updates.transaction | default(false) or patch_reboot_even_without_updates | bool }}"
+            gate_offer_reboot: "{{ not (patch_updates.transaction | default(false) or patch_reboot_even_without_updates | bool) }}"
+
+        - name: "6. Reboot"
+          ansible.builtin.include_tasks: tasks/f-reboot.yml
+          when: not patch_run.dry_run | bool and not patch_stopped | bool
+
+        - name: Checkpoint after run step f
+          ansible.builtin.include_tasks: tasks/gate.yml
+          when: not patch_run.dry_run | bool and not patch_stopped | bool
+          vars:
+            gate_done: reboot
+            gate_next_stage: postcheck
+            gate_next: "run step g - post-reboot health checks (read-only)"
+
+        - name: Note the skipped steps (dry run)
+          ansible.builtin.set_fact:
+            patch_steps: >-
+              {{ patch_steps | combine({
+                   'patch':  {'status': 'dry-run', 'time': now(fmt='%H:%M:%S'), 'detail': ['Update: not run (dry run)']},
+                   'reboot': {'status': 'dry-run', 'time': now(fmt='%H:%M:%S'), 'detail': ['Reboot: not run (dry run)']}}) }}
+          when: patch_run.dry_run | bool and not patch_stopped | bool
+
+        - name: "7. Post-check"
+          ansible.builtin.include_tasks: tasks/g-postcheck.yml
+          when: not patch_stopped | bool
+
+      rescue:
+        - name: Record the failure
+          ansible.builtin.set_fact:
+            patch_failed: true
+            patch_errors: "{{ patch_errors | default([]) + [_err] }}"
+            patch_steps: >-
+              {{ patch_steps | default({}) | combine({patch_current_step | default('preflight'):
+                   {'status': 'FAILED', 'time': now(fmt='%H:%M:%S'), 'detail': [_err]}}) }}
+          vars:
+            _res: "{{ ansible_failed_result | default({}) }}"
+            _err: >-
+              {{ (_res.msg | default('failed') | string)
+                 ~ ((' | ' ~ (_res.stderr_lines | default([]) | select | list)[-3:] | join(' / '))
+                    if (_res.stderr_lines | default([]) | select | list) else '')
+                 ~ (' (server unreachable?)' if 'has no attribute' in (_res.msg | default('') | string) else '')
+                 ~ (' - check the sudo password (with --yes: add -K or use passwordless sudo)' if 'sudo password' in (_res.msg | default('') | string) else '') }}
+
+    - name: Set the final result
+      ansible.builtin.set_fact:
+        patch_finished: "{{ now(fmt='%H:%M:%S') }}"
+        patch_result: >-
+          {{ 'FAILED' if (patch_failed | default(true) | bool or patch_errors | default([]) | length > 0)
+             else 'STOPPED' if patch_stopped | default(false) | bool
+             else 'WARNING' if patch_warnings | default([]) | length > 0
+             else 'SUCCESS' }}
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ patch_result }}{{ (' - ' ~ patch_errors | join('; ')) if patch_errors | default([]) else '' }}"
+
+    - name: Checkpoint before the next server
+      ansible.builtin.include_tasks: tasks/gate.yml
+      when:
+        - patch_ask_at_checkpoints | bool
+        - patch_more_servers | bool
+        - not hostvars['localhost'].patch_stop_whole_run | default(false) | bool
+        - not patch_skip_to_next_server | bool
+      vars:
+        gate_done: server
+        gate_final: true
+
+# ----------------------------------------------------------------------------
+- name: "Snap-patch-reboot-check | report and email"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    patch_servers: "{{ hostvars['localhost'].patch_run_servers | default([]) }}"
+    patch_report_folder_now: "{{ patch_run.report_dir }}"
+    patch_report_file_prefix: "{{ patch_run.report_dir }}/{{ patch_run.file_base }}"
+  tasks:
+    - name: Count the results
+      ansible.builtin.set_fact:
+        patch_finished_at: "{{ now(fmt='%Y-%m-%d %H:%M:%S') }}"
+        patch_run_minutes: "{{ ((lookup('ansible.builtin.pipe', 'date +%s') | int - patch_run.started_epoch | int) / 60) | round(0) | int }}"
+        patch_result_counts:
+          total: "{{ patch_servers | length }}"
+          SUCCESS: "{{ patch_servers | map('extract', hostvars, 'patch_result') | select('equalto', 'SUCCESS') | list | length }}"
+          WARNING: "{{ patch_servers | map('extract', hostvars, 'patch_result') | select('equalto', 'WARNING') | list | length }}"
+          STOPPED: "{{ patch_servers | map('extract', hostvars, 'patch_result') | select('equalto', 'STOPPED') | list | length }}"
+          FAILED: "{{ patch_servers | length - (patch_servers | map('extract', hostvars, 'patch_result') | select('in', ['SUCCESS', 'WARNING', 'STOPPED']) | list | length) }}"
+
+    - name: Write the text report
+      ansible.builtin.template:
+        src: templates/report.txt.j2
+        dest: "{{ patch_report_file_prefix }}.txt"
+        mode: "0644"
+      vars:
+        patch_email_greeting: ""
+
+    - name: Write the HTML report
+      ansible.builtin.template:
+        src: templates/report.html.j2
+        dest: "{{ patch_report_file_prefix }}.html"
+        mode: "0644"
+      vars:
+        patch_email_greeting: ""
+
+    # The PDF is drawn in two steps: report-pdf.json.j2 lists WHAT goes in it,
+    # then lib/make-pdf.py draws it in blue and white (standard Python only,
+    # run with the same Python 3 that runs Ansible). The PDF is optional: if
+    # it cannot be made, the run carries on with a WARNING and no PDF attached.
+    - name: Write the PDF content list
+      ansible.builtin.template:
+        src: templates/report-pdf.json.j2
+        dest: "{{ patch_report_folder_now }}/.pdf-content.json"
+        mode: "0600"
+
+    - name: Draw the PDF report
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir | dirname }}/lib/make-pdf.py"
+          - "{{ patch_report_folder_now }}/.pdf-content.json"
+          - "{{ patch_report_file_prefix }}.pdf"
+      register: result_pdf
+      changed_when: true
+      failed_when: false
+
+    - name: Remove the PDF content list
+      ansible.builtin.file:
+        path: "{{ patch_report_folder_now }}/.pdf-content.json"
+        state: absent
+
+    # The PDF exists only if make-pdf.py worked; the email attaches it only then.
+    - name: Note whether the PDF was made
+      ansible.builtin.set_fact:
+        patch_pdf_made: "{{ result_pdf.rc == 0 }}"
+        patch_pdf_problem: >-
+          {{ '' if result_pdf.rc == 0 else
+             'the PDF report could not be made (' ~ ((result_pdf.stderr | default('') | trim).split('\n') | last)
+             ~ ') - the HTML and text reports are complete. make-pdf.py needs Python 3.6 or newer.' }}
+
+    - name: Write the email bodies
+      ansible.builtin.template:
+        src: "templates/report.{{ item }}.j2"
+        dest: "{{ patch_report_folder_now }}/.mail-body.{{ item }}"
+        mode: "0600"
+      loop: [txt, html]
+      vars:
+        patch_email_greeting: >-
+          Hello {{ patch_request.requester.first_name }}, the snap / patch / reboot / check run you requested
+          has finished. The full report is attached (PDF, HTML and text).
+
+    - name: Send the email? - answer y / n (anything else is asked again)
+      ansible.builtin.pause:
+        prompt: |
+
+          ==============================================================================
+           REPORT WRITTEN{{ '   (DRY RUN)' if patch_run.dry_run | bool else '' }}
+          ==============================================================================
+           {{ patch_result_counts.total }} server(s): {{ patch_result_counts.SUCCESS }} SUCCESS, {{ patch_result_counts.WARNING }} WARNING, {{ patch_result_counts.STOPPED }} STOPPED, {{ patch_result_counts.FAILED }} FAILED
+          {% for h in patch_servers %}   {{ '%-28s' | format(h) }} {{ hostvars[h].patch_result | default('NOT RUN') }}
+          {% endfor %}
+           Review: {{ patch_report_file_prefix }}.txt
+                   {{ patch_report_file_prefix }}.html
+                   {{ patch_report_file_prefix }}.pdf
+
+           Email to: {{ patch_request.requester.first_name }} {{ patch_request.requester.last_name }} <{{ patch_request.requester.email }}>
+          {%- set cc = ((patch_request.cc | default([])) + patch_email_cc) | unique %}{% if cc %}  cc: {{ cc | join(', ') }}{% endif %}
+
+          {% if not patch_run.sendmail_ok %}
+           NOTE: {{ patch_sendmail_program }} is not installed - the email will only be saved as a .eml file.
+          {% endif %}
+
+           Send the email?   y / yes  = send it
+                             n / no   = save it without sending
+      register: result_email_question
+      until: (result_email_question.user_input | default('') | trim | lower) in ['y', 'yes', 'n', 'no']
+      retries: 1000
+      delay: 0
+      when: patch_ask_at_checkpoints | bool and patch_send_email | bool
+
+    - name: Record the email decision
+      ansible.builtin.set_fact:
+        patch_send_email_now: >-
+          {{ patch_send_email | bool and patch_run.sendmail_ok
+             and (not patch_ask_at_checkpoints | bool or (result_email_question.user_input | default('') | trim | lower) in ['y', 'yes']) }}
+
+    # Attached: the PDF, HTML and TXT reports, plus the run log if there is one
+    # (7-run.sh always writes it; it is attached as it stands at this point).
+    - name: Build the email and send it
+      ansible.builtin.command:
+        argv: >-
+          {{ [(playbook_dir | dirname) ~ '/lib/send-report.sh',
+              '--from', patch_email_from, '--from-name', patch_email_from_name,
+              '--to', patch_request.requester.email,
+              '--to-name', patch_request.requester.first_name ~ ' ' ~ patch_request.requester.last_name,
+              '--subject', _subject,
+              '--text', patch_report_folder_now ~ '/.mail-body.txt', '--html', patch_report_folder_now ~ '/.mail-body.html',
+              '--attach', patch_report_file_prefix ~ '.html', '--attach', patch_report_file_prefix ~ '.txt',
+              '--eml', patch_report_file_prefix ~ '.eml', '--sendmail', patch_sendmail_program]
+             + (['--attach', patch_report_file_prefix ~ '.pdf'] if patch_pdf_made | bool else [])
+             + (['--attach', patch_report_file_prefix ~ '.log'] if (patch_report_file_prefix ~ '.log') is file else [])
+             + (((patch_request.cc | default([])) + patch_email_cc) | unique | map('regex_replace', '^', '--cc=') | list)
+             + ([] if patch_send_email_now | bool else ['--no-send']) }}
+      vars:
+        _subject: >-
+          [snap-patch-reboot-check]{{ ' DRY RUN' if patch_run.dry_run | bool else '' }}{{ (' ' ~ patch_customer_name | default('') | trim) if patch_customer_name | default('') | trim else '' }} {{ patch_run.date }}:
+          {{ patch_result_counts.SUCCESS }} ok, {{ patch_result_counts.WARNING }} warning, {{ patch_result_counts.FAILED }} failed
+          {{- (', ' ~ patch_result_counts.STOPPED ~ ' stopped') if patch_result_counts.STOPPED | int > 0 else '' }}
+          {{- (' - ticket ' ~ patch_request.ticket) if patch_request.ticket | default('') else '' }}
+      register: result_email
+      changed_when: true
+      failed_when: false
+
+    - name: Remove the temporary email bodies
+      ansible.builtin.file:
+        path: "{{ patch_report_folder_now }}/.mail-body.{{ item }}"
+        state: absent
+      loop: [txt, html]
+
+    - name: Remove this run's marker file
+      ansible.builtin.file:
+        path: "{{ patch_run.marker }}"
+        state: absent
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg:
+          - "{{ 'DRY RUN: ' if patch_run.dry_run | bool else '' }}{{ patch_result_counts.total }} server(s): {{ patch_result_counts.SUCCESS }} SUCCESS, {{ patch_result_counts.WARNING }} WARNING, {{ patch_result_counts.STOPPED }} STOPPED, {{ patch_result_counts.FAILED }} FAILED"
+          - "{% for h in patch_servers %}{{ h }}={{ hostvars[h].patch_result | default('NOT RUN') }}{{ '  ' if not loop.last }}{% endfor %}"
+          - "Reports: {{ patch_report_file_prefix }}.{txt,html{{ ',pdf' if patch_pdf_made | bool else '' }}}"
+          - "{{ ('PDF: WARNING (optional; the run still counts): ' ~ patch_pdf_problem) if patch_pdf_problem else 'PDF: ok' }}"
+          - "Email: {{ result_email.stdout_lines | default([]) | join(' ') }}{{ (' WARNING (email is optional; the run still counts): ' ~ result_email.stderr) if result_email.rc | default(1) != 0 else '' }}"
+
+    # Email is optional: a missing sendmail or a failed send is a WARNING (shown
+    # above; the .eml is saved to resend by hand). Only failed servers fail the run.
+    - name: Exit non-zero if a server failed
+      ansible.builtin.fail:
+        msg: "{{ patch_result_counts.FAILED }} server(s) failed. See the report."
+      when: patch_result_counts.FAILED | int > 0

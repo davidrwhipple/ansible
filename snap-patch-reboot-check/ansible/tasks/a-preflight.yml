@@ -1,0 +1,157 @@
+---
+# Run step a - pre-flight (read-only). On the Ansible host, 7-run.sh has already
+# run 1-requirements.sh (its result is reported here). On each server: not the
+# Ansible host, SSH, sudo, a supported operating system; record every
+# service's state for run step g.
+- name: Start run step a
+  ansible.builtin.set_fact:
+    patch_current_step: preflight
+
+- name: Resolve the server's address
+  ansible.builtin.command: getent ahostsv4 {{ ansible_host | default(inventory_hostname) | quote }}
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  failed_when: false
+  register: result_address_lookup
+
+- name: Keep the server's IP addresses
+  ansible.builtin.set_fact:
+    patch_server_ips: "{{ result_address_lookup.stdout_lines | map('split') | map('first') | unique | list }}"
+
+# Before connecting: an address that can only mean this machine.
+- name: Refuse an address that is this machine (localhost, 127.x)
+  ansible.builtin.assert:
+    that: >-
+      (patch_run.dry_run | bool and patch_allow_dry_run_on_this_machine | bool) or
+      not (_address in ['localhost', 'localhost.localdomain', '::1'] or _address.startswith('127.')
+           or ansible_connection | default('ssh') == 'local')
+    fail_msg: >-
+      {{ inventory_hostname }} {{ 'is set to run on this machine (ansible_connection=local)'
+      if ansible_connection | default('ssh') == 'local' else 'has the address ' ~ _address }}, which is the
+      Ansible host itself (the machine running this tool); it cannot patch and reboot itself.
+    quiet: true
+  vars:
+    _address: "{{ (ansible_host | default(inventory_hostname)) | lower }}"
+
+- name: Wait for SSH
+  ansible.builtin.wait_for_connection:
+    timeout: "{{ patch_ssh_timeout_seconds | int }}"
+
+- name: Gather basic facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+  register: result_facts
+
+- name: Check the server is reachable
+  ansible.builtin.assert:
+    that: not (result_facts.unreachable | default(false))
+    fail_msg: server unreachable
+    quiet: true
+
+# The sure test: this run left a marker file on the Ansible host moments ago.
+# Only the Ansible host itself has it - whatever names, IP addresses or
+# machine-id (cloned VMs) the two share.
+- name: Look on the server for this run's marker file
+  ansible.builtin.stat:
+    path: "{{ patch_run.marker }}"
+    get_checksum: false
+  register: result_marker
+
+- name: Refuse to run against the Ansible host
+  ansible.builtin.assert:
+    that: >-
+      (patch_run.dry_run | bool and patch_allow_dry_run_on_this_machine | bool) or
+      not result_marker.stat.exists
+    fail_msg: >-
+      {{ inventory_hostname }} is the Ansible host (the machine running this tool): it has the marker file
+      {{ patch_run.marker }} this run put there moments ago. It cannot patch and reboot itself - remove it
+      from the inventory.
+    quiet: true
+
+# The OS name and version as shown in the reports, e.g. "RHEL 8.10", "Ubuntu 24.04".
+- name: Note the operating system and its version
+  ansible.builtin.set_fact:
+    patch_os_name: "{{ patch_system_names[ansible_facts.distribution] | default(ansible_facts.distribution) }} {{ ansible_facts.distribution_version }}"
+
+# Only the systems listed in patch_supported_systems (settings/settings.yml) are
+# patched: RHEL 8/9/10 and rebuilds (dnf), Ubuntu 20/22/24/26 (apt).
+- name: Check the operating system is a supported one
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution in patch_supported_systems
+      - (ansible_facts.distribution_major_version | int) in patch_supported_systems[ansible_facts.distribution]
+    fail_msg: >-
+      {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }} is not supported.
+      Supported: RHEL 8/9/10 (and Rocky, AlmaLinux, Oracle Linux, CentOS Stream), Ubuntu 20/22/24/26.
+    quiet: true
+
+# Which package tool this server uses decides how steps 3, 5 and 7 work.
+- name: Decide the package tool (dnf for RHEL and rebuilds, apt for Ubuntu)
+  ansible.builtin.set_fact:
+    patch_package_tool: "{{ 'apt' if ansible_facts.distribution == 'Ubuntu' else 'dnf' }}"
+
+- name: Note where that tool keeps downloaded packages
+  ansible.builtin.set_fact:
+    patch_package_cache_folder: "{{ patch_package_cache_folders[patch_package_tool] }}"
+
+- name: Check sudo works
+  ansible.builtin.command: id -u
+  become: true
+  changed_when: false
+  register: result_sudo_check
+
+- name: Check sudo gave root
+  ansible.builtin.assert:
+    that: result_sudo_check.stdout | default('') == '0'
+    fail_msg: "sudo did not give root (id -u = {{ result_sudo_check.stdout | default('?') }})"
+    quiet: true
+
+- name: Record the state of every service (compared after the reboot in run step g)
+  ansible.builtin.script: "{{ patch_files_folder }}/svc-state.sh"
+  changed_when: false
+  register: result_services_before_list
+
+# Units that are already failed BEFORE patching. Run step g compares: only units
+# that fail after the update/reboot and were fine here are reported as new.
+# First line: the server's clock (seconds since 1970) - run step g counts only
+# failures after this moment. Then one line per failed unit.
+- name: List the units that are failed before patching
+  ansible.builtin.shell: date +%s; systemctl --failed --no-legend --plain
+  changed_when: false
+  failed_when: false
+  register: result_failed_before
+
+- name: Keep the service states
+  ansible.builtin.set_fact:
+    patch_services_before: "{{ result_services_before_list.stdout | from_json }}"
+    patch_services_before_time: "{{ now(fmt='%H:%M:%S') }}"
+    patch_failed_before: "{{ result_failed_before.stdout_lines[1:] | select | map('split') | map('first') | list }}"
+    patch_failed_check_since: "{{ result_failed_before.stdout_lines[0] | default('') }}"
+
+- name: Run step a done
+  ansible.builtin.set_fact:
+    patch_steps: >-
+      {{ patch_steps | combine({'preflight': {'status': 'ok', 'time': now(fmt='%H:%M:%S'),
+           'detail': [_requirements_line,
+                      'Not the Ansible host: confirmed (it does not have the marker file of this run)',
+                      'SSH: connected as ' ~ ansible_facts.user_id,
+                      'sudo: gives root',
+                      'Operating system: ' ~ patch_os_name ~ ' (supported; package tool ' ~ patch_package_tool ~ ')',
+                      'Services recorded: ' ~ (patch_services_before | length) ~ ' ('
+                      ~ (patch_services_before | dict2items | selectattr('value.sub', 'equalto', 'running') | list | length) ~ ' running, '
+                      ~ (patch_failed_before | length) ~ ' failed), compared in run step g']}}) }}
+  vars:
+    # 1-requirements.sh is run by 7-run.sh before run step a (patch_requirements);
+    # a playbook started directly has only its own Ansible host checks.
+    _req: "{{ patch_requirements | default({}) }}"
+    _requirements_line: >-
+      {{ ('Ansible host requirements (1-requirements.sh): ' ~ _req.ok | default('?') ~ ' checks OK'
+          ~ ((', ' ~ _req.warnings | length ~ ' warning(s): ' ~ _req.warnings | join('; ')) if _req.warnings | default([]) else ''))
+         if _req.summary | default('')
+         else 'Ansible host requirements: tools and vCenter login checked (1-requirements.sh not run - playbook started directly)' }}
+
+- name: Finish run step a
+  ansible.builtin.include_tasks: step-finish.yml
+  vars:
+    step_name: preflight

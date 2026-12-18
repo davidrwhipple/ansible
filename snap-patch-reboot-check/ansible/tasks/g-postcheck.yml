@@ -1,0 +1,223 @@
+---
+# Run step g - check the server after the reboot (in a dry run: its current state).
+- name: Start run step g
+  ansible.builtin.set_fact:
+    patch_current_step: postcheck
+
+- name: Wait for systemd to finish starting
+  ansible.builtin.command: systemctl is-system-running
+  register: result_systemd_state
+  changed_when: false
+  failed_when: false
+  until: result_systemd_state.stdout | default('') not in ['initializing', 'starting']
+  retries: "{{ (patch_startup_timeout_seconds | int / 10) | round(0, 'ceil') | int }}"
+  delay: 10
+  when: patch_reboot.done | default(false)
+
+- name: Read boot ID, kernels, systemd state and uptime
+  ansible.builtin.shell: |
+    cat /proc/sys/kernel/random/boot_id
+    uname -r
+    # newest kernel installed = highest version among /boot/vmlinuz-* (both RHEL and Ubuntu)
+    ls /boot/vmlinuz-* 2>/dev/null | grep -v rescue | sed 's|^/boot/vmlinuz-||' | sort -V | tail -1
+    systemctl is-system-running 2>/dev/null || true
+    uptime -p 2>/dev/null || uptime
+  environment:
+    LC_ALL: C
+  changed_when: false
+  register: result_basic_state
+
+- name: List failed systemd units
+  ansible.builtin.command: systemctl --failed --no-legend --plain
+  changed_when: false
+  failed_when: false
+  register: result_failed_units
+
+# Prints yes / no / unknown.
+#   RHEL:   "dnf needs-restarting -r" exits 1 if a reboot is needed, 0 if not
+#           (needs dnf-plugins-core; without it the answer is "unknown").
+#   Ubuntu: packages create /var/run/reboot-required when a reboot is needed.
+- name: Ask whether a reboot is still needed
+  ansible.builtin.shell: |
+    if [ "{{ patch_package_tool }}" = apt ]; then
+      if [ -f /var/run/reboot-required ]; then echo yes; else echo no; fi
+    else
+      dnf needs-restarting -r >/dev/null 2>&1
+      case $? in 0) echo no ;; 1) echo yes ;; *) echo unknown ;; esac
+    fi
+  environment:
+    LC_ALL: C
+  become: true
+  changed_when: false
+  failed_when: false
+  register: result_needs_restarting
+
+- name: Check required services
+  ansible.builtin.command:
+    argv: "{{ ['systemctl', 'is-active'] + _svcs }}"
+  vars:
+    _svcs: "{{ (patch_services_that_must_run | split(',') if patch_services_that_must_run is string else patch_services_that_must_run) | map('trim') | select | list }}"
+  changed_when: false
+  failed_when: false
+  register: result_services_check
+  when: _svcs | length > 0
+
+- name: Record the state of every service again
+  ansible.builtin.script: "{{ patch_files_folder }}/svc-state.sh"
+  changed_when: false
+  register: result_services_after_list
+
+- name: Compare the services with run step a
+  ansible.builtin.set_fact:
+    patch_service_changes: >-
+      {%- set pre = patch_services_before | default({}) -%}
+      {%- set post = result_services_after_list.stdout | from_json -%}
+      {%- set ign = patch_services_not_compared | default([]) -%}
+      {%- set out = [] -%}
+      {%- for n in ((pre.keys() | list) + (post.keys() | list)) | unique | sort -%}
+      {%-   if not (ign and n is match('(' ~ ign | join('|') ~ ')')) -%}
+      {%-     set a = pre[n] | default(none) -%}
+      {%-     set b = post[n] | default(none) -%}
+      {%-     set sa = (a.active ~ '/' ~ a.sub ~ ', ' ~ a.enabled) if a else 'not installed' -%}
+      {%-     set sb = (b.active ~ '/' ~ b.sub ~ ', ' ~ b.enabled) if b else 'not installed' -%}
+      {%-     if sa != sb -%}
+      {%-       set _ = out.append({'name': n, 'before': sa, 'after': sb,
+                  'stopped': (a and a.sub == 'running' and not (b and b.active == 'active')) | bool,
+                  'failed': (b and b.active == 'failed' and not (a and a.active == 'failed')) | bool}) -%}
+      {%-     endif -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+    patch_service_changes_not_compared: >-
+      {%- set pre = patch_services_before | default({}) -%}
+      {%- set post = result_services_after_list.stdout | from_json -%}
+      {%- set ign = patch_services_not_compared | default([]) -%}
+      {%- set out = [] -%}
+      {%- for n in ((pre.keys() | list) + (post.keys() | list)) | unique | sort -%}
+      {%-   if ign and n is match('(' ~ ign | join('|') ~ ')') and pre[n] | default(none) != post[n] | default(none) -%}
+      {%-     set _ = out.append(n) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+    patch_services_after_count: "{{ (result_services_after_list.stdout | from_json) | length }}"
+    patch_services_running_after: "{{ (result_services_after_list.stdout | from_json) | dict2items | selectattr('value.sub', 'equalto', 'running') | list | length }}"
+
+- name: Filesystem usage (df -h)
+  ansible.builtin.command: df -hP -x tmpfs -x devtmpfs -x squashfs -x overlay -x iso9660 -x efivarfs
+  environment:
+    LC_ALL: C
+  changed_when: false
+  register: result_disk_usage
+
+- name: Filesystem usage (for checking)
+  ansible.builtin.script: "{{ patch_files_folder }}/fs-report.sh --all"
+  changed_when: false
+  register: result_all_filesystems
+
+# Services that failed at any time since boot (since the reboot, on a real run),
+# including ones that started again since. One line each: unit, time, reason, count.
+- name: Services that failed since boot
+  ansible.builtin.script: "{{ patch_files_folder }}/failed-since-boot.sh {{ patch_failed_check_since | default('') }}"
+  become: true
+  changed_when: false
+  failed_when: false
+  register: result_failed_since_boot
+
+- name: Collect the results
+  ansible.builtin.set_fact:
+    patch_after:
+      boot_id: "{{ result_basic_state.stdout_lines[0] | default('') }}"
+      kernel: "{{ result_basic_state.stdout_lines[1] | default('') }}"
+      latest_kernel: "{{ result_basic_state.stdout_lines[2] | default('') }}"
+      state: "{{ result_basic_state.stdout_lines[3] | default('unknown') }}"
+      uptime: "{{ result_basic_state.stdout_lines[4] | default('') }}"
+      failed_units: "{{ result_failed_units.stdout_lines | select | map('split') | map('first') | list }}"
+      needs_reboot: "{{ result_needs_restarting.stdout | default('unknown') | trim or 'unknown' }}"
+      services: >-
+        {{ dict(result_services_check.cmd[2:] | zip(result_services_check.stdout_lines)) if (result_services_check is not skipped and result_services_check.cmd is defined) else {} }}
+      df: "{{ result_disk_usage.stdout_lines }}"
+      fs: "{{ result_all_filesystems.stdout | from_json }}"
+      # Failed before patching (run step a), failed now, and the difference:
+      #   failed_new  = failed now, but NOT before patching  (highlighted, a warning)
+      #   failed_old  = failed now, and already before        (listed, no warning)
+      #   failed_fixed = failed before, fine now
+      failed_before: "{{ patch_failed_before | default([]) }}"
+      failed_new: "{{ result_failed_units.stdout_lines | select | map('split') | map('first') | reject('in', patch_failed_before | default([])) | list }}"
+      failed_old: "{{ result_failed_units.stdout_lines | select | map('split') | map('first') | select('in', patch_failed_before | default([])) | list }}"
+      failed_fixed: "{{ patch_failed_before | default([]) | reject('in', result_failed_units.stdout_lines | select | map('split') | map('first') | list) | list }}"
+      # Every unit that failed at any time since boot: [{name, time, reason, times,
+      # failed_now, failed_before}]. failed_before = it was already failed in run step a.
+      failed_since_boot: >-
+        {%- set out = [] -%}
+        {%- for line in result_failed_since_boot.stdout_lines | default([]) if line | trim -%}
+        {%- set f = line.split('\t') -%}
+        {%- set _ = out.append({'name': f[0], 'time': f[1] | default(''), 'reason': f[2] | default(''), 'times': f[3] | default('1') | int,
+                                 'failed_now': f[0] in (result_failed_units.stdout_lines | select | map('split') | map('first') | list),
+                                 'failed_before': f[0] in (patch_failed_before | default([]))}) -%}
+        {%- endfor -%}
+        {{ out }}
+
+- name: Judge the results
+  ansible.builtin.set_fact:
+    patch_after: "{{ patch_after | combine({'full': _full, 'high': _high}) }}"
+    patch_errors: >-
+      {{ patch_errors
+         + (['did not reboot (boot ID unchanged)'] if (patch_reboot.done | default(false) and patch_after.boot_id == patch_updates.pre.boot_id) else [])
+         + (_full | map('regex_replace', '^(.*)$', 'filesystem full: \1') | list)
+         + (patch_after.services | dict2items | rejectattr('value', 'equalto', 'active')
+            | map(attribute='key') | map('regex_replace', '^(.*)$', 'service not active: \1') | list) }}
+    patch_warnings: >-
+      {{ patch_warnings
+         + (['running kernel ' ~ patch_after.kernel ~ ' is not the newest installed (' ~ patch_after.latest_kernel ~ ')']
+            if (patch_after.latest_kernel and patch_after.kernel != patch_after.latest_kernel) else [])
+         + (['systemd state is ' ~ patch_after.state]
+            if patch_after.state not in ['running', 'degraded'] else [])
+         + (patch_after.failed_new | map('regex_replace', '^(.*)$', 'NEW failure - failed now, was fine before patching: \1') | list)
+         + (['the server says a reboot is still needed'] if patch_after.needs_reboot == 'yes' else [])
+         + (patch_after.failed_since_boot | rejectattr('failed_now') | rejectattr('failed_before') | map(attribute='name')
+            | map('regex_replace', '^(.*)$', 'NEW failure since run step a (running again now): \1') | list)
+         + (_high | map('regex_replace', '^(.*)$', 'filesystem nearly full: \1') | list)
+         + (patch_service_changes | selectattr('stopped') | map(attribute='name')
+            | map('regex_replace', '^(.*)$', 'service was running before patching, not now: \1') | list) }}
+    # (services that failed are reported above, as NEW failures)
+  vars:
+    _usage: >-
+      {{ patch_after.fs | map(attribute='pcent') | map('default', 0, true) | list }}
+    _full: >-
+      {%- set out = [] -%}
+      {%- for f in patch_after.fs -%}
+      {%- if (f.pcent | default(0, true) | int) >= (patch_disk_full_percent | int) -%}{%- set _ = out.append(f.mount ~ ' ' ~ f.pcent ~ '%') -%}
+      {%- elif (f.ipcent | default(0, true) | int) >= (patch_disk_full_percent | int) -%}{%- set _ = out.append(f.mount ~ ' inodes ' ~ f.ipcent ~ '%') -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+    _high: >-
+      {%- set out = [] -%}
+      {%- for f in patch_after.fs -%}
+      {%- set p = [f.pcent | default(0, true) | int, f.ipcent | default(0, true) | int] | max -%}
+      {%- if p >= (patch_disk_nearly_full_percent | int) and p < (patch_disk_full_percent | int) -%}
+      {%- set _ = out.append(f.mount ~ ' ' ~ p ~ '%' ~ (' (inodes)' if (f.ipcent | default(0, true) | int) > (f.pcent | default(0, true) | int) else '')) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Run step g done
+  ansible.builtin.set_fact:
+    patch_steps: >-
+      {{ patch_steps | combine({'postcheck': {
+           'status': 'FAILED' if patch_errors else 'ok',
+           'time': now(fmt='%H:%M:%S'),
+           'detail': ['Kernel: ' ~ patch_after.kernel ~ (' (newest installed)' if patch_after.latest_kernel == patch_after.kernel
+                                                          else ' (newer installed: ' ~ patch_after.latest_kernel ~ ')'),
+                      'systemd: ' ~ patch_after.state ~ '; up ' ~ (patch_after.uptime | regex_replace('^up ', '')),
+                      'Failed services: ' ~ ((patch_after.failed_new | length ~ ' NEW') if patch_after.failed_new else 'no new failures')
+                      ~ (('; ' ~ patch_after.failed_old | length ~ ' already failed before patching') if patch_after.failed_old else ''),
+                      'Filesystems: ' ~ ((patch_after.full | length ~ ' full, ' ~ patch_after.high | length ~ ' nearly full')
+                                         if (patch_after.full or patch_after.high) else 'none full or nearly full'),
+                      'Services: ' ~ patch_services_running_after ~ ' running; '
+                      ~ (patch_service_changes | length ~ ' changed since run step a' if patch_service_changes else 'unchanged since run step a')]}}) }}
+
+- name: Finish run step g
+  ansible.builtin.include_tasks: step-finish.yml
+  vars:
+    step_name: postcheck

@@ -1,0 +1,91 @@
+{#- Sorts what lib/pkg-query.sh printed on ONE server into rows, and gives
+    each row its status. Printed as JSON (the playbook reads it back with
+    from_json).
+
+    One row per package FOUND for each word asked for (a word such as
+    "java" finds every installed package with java in its name; with
+    pkg_match: exact, only the package of that name). A word that finds
+    nothing installed gets one row of its own (NOT INSTALLED or NOT FOUND).
+    Each row:
+      match             the word as asked for
+      package           the package's name (for a word that found nothing:
+                        *word*, or the word itself with exact matching)
+      server            this server
+      installed         [{name, version, arch}]  every installed copy
+      latest            [{name, version, arch, repo}]  newest in the repos
+      update            [{...}]  the newest, when newer than installed
+      in_repos          (found nothing installed) how many packages in the
+                        repos have the word in their name; -1 = not asked
+      errors            [text]
+      installed_display / latest_display / repo_display  short text for tables
+                        (latest_display: N/A when the package is not installed)
+      status            UPDATE AVAILABLE, UP TO DATE, NOT IN REPOS, NOT INSTALLED,
+                        NOT FOUND, UNREACHABLE or FAILED
+    (Jinja rule: lists that a loop adds to live in a "namespace".) -#}
+{%- set exact = pkg_match | default('contains') == 'exact' -%}
+{%- set lines = result_query.stdout_lines | default([]) if pkg_reachable | bool else [] -%}
+{%- set acc = namespace(rows=[]) -%}
+{%- for w in pkg_packages -%}
+{%- set mine = namespace(lines=[], names=[], errors=[], in_repos=-1) -%}
+{%- for l in lines -%}
+{%- set x = l.split('|') -%}
+{%- if x | length >= 3 and x[1] == w -%}
+{%- set mine.lines = mine.lines + [x] -%}
+{%- if x[0] in ['INSTALLED', 'LATEST', 'UPDATE'] and x[2] not in mine.names %}{% set mine.names = mine.names + [x[2]] %}{% endif -%}
+{%- if x[0] == 'ERROR' %}{% set mine.errors = mine.errors + [x[2:] | join('|')] %}{% endif -%}
+{%- if x[0] == 'INREPOS' %}{% set mine.in_repos = x[2] | int %}{% endif -%}
+{%- endif -%}
+{%- endfor -%}
+{#- a word that found nothing: one row, named after the word -#}
+{%- set names = (mine.names | sort) if mine.names else [w if exact else '*' ~ w ~ '*'] -%}
+{%- for name in names -%}
+{%- set f = namespace(installed=[], latest=[], update=[]) -%}
+{%- for x in mine.lines if x | length >= 5 and x[2] == name -%}
+{%- if x[0] == 'INSTALLED' -%}
+{%- set f.installed = f.installed + [{'name': x[2], 'version': x[3], 'arch': x[4]}] -%}
+{%- elif x[0] == 'LATEST' and x | length >= 6 -%}
+{%- set f.latest = f.latest + [{'name': x[2], 'version': x[3], 'arch': x[4], 'repo': x[5:] | join('|')}] -%}
+{%- elif x[0] == 'UPDATE' and x | length >= 6 -%}
+{%- set f.update = f.update + [{'name': x[2], 'version': x[3], 'arch': x[4], 'repo': x[5:] | join('|')}] -%}
+{%- endif -%}
+{%- endfor -%}
+{#- the word's errors go with its first row -#}
+{%- set errors = mine.errors if loop.first else [] -%}
+{%- if not pkg_reachable | bool -%}
+  {%- set status = 'UNREACHABLE' -%}
+{%- elif not pkg_query_ok | bool -%}
+  {%- set status = 'FAILED' -%}
+{%- elif f.installed and f.update -%}
+  {%- set status = 'UPDATE AVAILABLE' -%}
+{%- elif f.installed and f.latest -%}
+  {%- set status = 'UP TO DATE' -%}
+{%- elif errors and not f.installed -%}
+  {%- set status = 'FAILED' -%}
+{%- elif f.installed -%}
+  {%- set status = 'NOT IN REPOS' -%}
+{%- elif f.latest or mine.in_repos > 0 -%}
+  {%- set status = 'NOT INSTALLED' -%}
+{%- else -%}
+  {%- set status = 'NOT FOUND' -%}
+{%- endif -%}
+{#- several installed copies (e.g. kernels): the last one listed, "+N more" -#}
+{%- set iv = f.installed | map(attribute='version') | unique | list -%}
+{%- set lv = f.latest | map(attribute='version') | unique | list -%}
+{%- set acc.rows = acc.rows + [{
+      'match': w,
+      'package': name,
+      'server': inventory_hostname,
+      'installed': f.installed,
+      'latest': f.latest,
+      'update': f.update,
+      'in_repos': mine.in_repos,
+      'errors': errors,
+      'installed_display': (iv | last ~ ((' (+' ~ (iv | length - 1) ~ ' more)') if iv | length > 1 else '')) if iv else '-',
+      'latest_display': 'N/A' if status in ['NOT INSTALLED', 'NOT FOUND'] else (lv | join(', ') if lv else '-'),
+      'repo_display': (mine.in_repos ~ ' packages in the repos have "' ~ w ~ '" in their name')
+                      if not f.installed and mine.in_repos > 0
+                      else (f.latest | map(attribute='repo') | unique | join(', ') or '-'),
+      'status': status}] -%}
+{%- endfor -%}
+{%- endfor -%}
+{{ acc.rows | to_json }}

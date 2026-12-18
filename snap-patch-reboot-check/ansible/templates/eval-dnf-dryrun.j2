@@ -1,0 +1,37 @@
+{#- Reads "dnf update --assumeno" output (result_dnf_preview) and returns JSON:
+    ok, nothing, errors[], summary[], download_mb, installed_mb, kernel, packages[]
+    (In Jinja strings every regex backslash is doubled.) -#}
+{%- macro mb(v) -%}
+{%- if v -%}
+{%- set n = v[0] | float -%}{%- set u = v[1] -%}
+{%- if u == 'k' -%}{{ (n / 1024) | round(1) }}
+{%- elif u == 'M' -%}{{ n | round(1) }}
+{%- elif u == 'G' -%}{{ (n * 1024) | round(1) }}
+{%- elif u == 'T' -%}{{ (n * 1048576) | round(1) }}
+{%- else -%}{{ (n / 1048576) | round(1) }}
+{%- endif -%}
+{%- else -%}0{%- endif -%}
+{%- endmacro -%}
+{%- set text = (result_dnf_preview.stdout | default('')) ~ '\n' ~ (result_dnf_preview.stderr | default('')) -%}
+{%- set nothing = 'Nothing to do' in text -%}
+{%- set errors = text.splitlines() | select('match', '^(Error|Problem)') | reject('search', 'Operation aborted') | list -%}
+{%- set resolved = nothing or 'Operation aborted' in text or 'Transaction Summary' in text -%}
+{%- set dl = mb(text | regex_search('Total download size: ([0-9.]+) ?([kMGT]?)', '\\1', '\\2')) | float -%}
+{%- set inst_raw = mb(text | regex_search('Installed size: ([0-9.]+) ?([kMGT]?)', '\\1', '\\2')) | float -%}
+{%- set inst = inst_raw if inst_raw > 0 else dl * 2 -%}
+{%- set kernel = (text | regex_search('(?m)^ kernel(-core|-uek)? ') | default('', true)) | length > 0 -%}
+{%- set summary = [] -%}
+{%- for a in text | regex_findall('(?m)^(Install|Upgrade|Remove|Downgrade|Reinstall)\\s+(\\d+) Packages?\\s*$') -%}
+{%- set _ = summary.append(a[0] ~ ' ' ~ a[1]) -%}
+{%- endfor -%}
+{%- set table = (text | regex_search('(?s)\\n=+\\n(.*?)\\nTransaction Summary', '\\1') | default([''], true)) | first -%}
+{%- set packages = table.splitlines() | reject('match', '^=+$') | reject('match', '^\\s*$') | list -%}
+{{ {'ok': resolved and errors | length == 0 and result_dnf_preview.rc | default(1) in [0, 1],
+    'nothing': nothing,
+    'errors': errors if errors else ([] if resolved else (text.splitlines() | select | list)[-3:]),
+    'summary': summary,
+    'download_mb': dl,
+    'installed_mb': inst,
+    'installed_estimated': inst_raw == 0 and not nothing,
+    'kernel': kernel,
+    'packages': packages[:400]} | to_json }}

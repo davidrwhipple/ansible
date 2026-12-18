@@ -1,0 +1,26 @@
+{#- Free space needed per filesystem before dnf runs. Returns a JSON list of
+    {mount, paths, need_mb, avail_mb, pcent, iavail, inodes_ok, ok}.
+    need = size-based needs of the paths on that filesystem (dnf cache: download
+    size x factor; /usr: installed size x factor) + the largest fixed minimum. -#}
+{%- set fs = result_folders_space.stdout | from_json -%}
+{%- set size_need = {
+      patch_package_cache_folder: (patch_updates.preview.download_mb | float) * (patch_space_download_factor | float),
+      '/usr': (patch_updates.preview.installed_mb | float) * (patch_space_install_factor | float)} -%}
+{%- set floors = patch_min_free_mb | combine({'/boot': (patch_min_free_mb_boot | int) if patch_updates.preview.kernel else 0}) -%}
+{%- set ns = namespace(out=[]) -%}
+{%- for m in fs | map(attribute='mount') | unique -%}
+{%- set rows = fs | selectattr('mount', 'equalto', m) | list -%}
+{%- set t = namespace(size=0.0, floor=0, paths=[]) -%}
+{%- for r in rows -%}
+{%- set t.size = t.size + (size_need[r.path] | default(0) | float) -%}
+{%- set t.floor = [t.floor, floors[r.path] | default(0) | int] | max -%}
+{%- set t.paths = t.paths + [r.path] -%}
+{%- endfor -%}
+{%- set need = (t.size + t.floor) | round(0, 'ceil') | int -%}
+{%- set avail = ((rows[0].avail | default(0, true) | int) / 1048576) | int -%}
+{%- set inodes_ok = rows[0].itotal in [none, 0] or (rows[0].iavail | int) >= (patch_min_free_inodes | int) -%}
+{%- set ns.out = ns.out + [{'mount': m, 'paths': t.paths, 'need_mb': need, 'avail_mb': avail,
+                            'pcent': rows[0].pcent, 'iavail': rows[0].iavail,
+                            'inodes_ok': inodes_ok, 'ok': avail >= need and inodes_ok}] -%}
+{%- endfor -%}
+{{ ns.out | to_json }}

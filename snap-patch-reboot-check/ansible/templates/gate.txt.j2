@@ -1,0 +1,60 @@
+{%- set titles = {'preflight': 'pre-flight checks', 'vcenter': 'vCenter lookup', 'space': 'space check / update preview',
+                  'snapshot': 'snapshot', 'patch': 'update', 'reboot': 'reboot', 'postcheck': 'post-reboot checks'} -%}
+{%- set final = gate_final | default(false) | bool -%}
+{%- set pos = ansible_play_hosts_all.index(ansible_play_batch[0]) + 1 -%}
+{%- set total = ansible_play_hosts_all | length -%}
+{%- set nxt = ansible_play_hosts_all[ansible_play_hosts_all.index(ansible_play_batch[-1]) + 1] | default('') -%}
+{%- set more = nxt != '' -%}
+
+==============================================================================
+{% if final %}
+ SERVER {{ pos }} of {{ total }} FINISHED{{ '   (DRY RUN)' if patch_run.dry_run | bool else '' }}
+{% else %}
+ SERVER {{ pos }} of {{ total }} - RUN STEP {{ 'abcdefg'[patch_step_names.index(gate_done)] }} (of a-g) FINISHED: {{ titles[gate_done] | upper }}{{ '   (DRY RUN)' if patch_run.dry_run | bool else '' }}
+{% endif %}
+==============================================================================
+{% for h in ansible_play_batch %}
+{%- set hv = hostvars[h] %}
+{%- if final %}
+ {{ '%-28s' | format(h) }} {{ hv.patch_result | default('?') }}
+{% for e in hv.patch_errors | default([]) %}     error:   {{ e | truncate(150) | wordwrap(64) | replace('\n', '\n' ~ ' ' * 15) }}
+{% endfor %}
+{%- else %}
+{%- set s = hv.patch_steps[gate_done] | default({}) %}
+{%- set lines = [s.detail] if s.detail is string else s.detail | default([]) %}
+ {{ '%-28s' | format(h) }} {{ '%-8s' | format(s.status | default('-') | upper) }} {{ ('- ' ~ lines[0]) if lines else '' }}
+{% for l in lines[1:] %}{{ ' ' * 39 }}- {{ l }}
+{% endfor %}
+{%- for w in s.warnings | default([]) %}     warning: {{ w | truncate(150) | wordwrap(64) | replace('\n', '\n' ~ ' ' * 15) }}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{%- set done = [] %}
+{%- for h in ansible_play_hosts_all[:pos - 1] %}{% set _ = done.append(h ~ '=' ~ hostvars[h].patch_result | default('?')) %}{% endfor %}
+{%- if done %}
+ Earlier servers: {{ done | join(', ') | wordwrap(60) | replace('\n', '\n' ~ ' ' * 18) }}
+{% endif %}
+------------------------------------------------------------------------------
+{% if lookup('ansible.builtin.env', 'ANSIBLE_LOG_PATH') %}
+ Full log (open in another window): {{ lookup('ansible.builtin.env', 'ANSIBLE_LOG_PATH') }}
+{% endif %}
+{% if final %}
+ NEXT: start server {{ pos + 1 }} of {{ total }}: {{ nxt }}
+
+ Start it?   y / yes  = start the next server
+             n / no   = stop the run here (servers not started are
+                        marked STOPPED; the report is still written)
+{% else %}
+ NEXT: {{ gate_next }}
+       on {{ ansible_play_batch | join(', ') }}
+{% if gate_changes | default(false) | bool and not patch_run.dry_run | bool %}
+       *** This step CHANGES things. ***
+{% endif %}
+
+ Answer:  y / yes         continue with this server
+{% if more %}          s / skip        stop this server here, go on with the next ({{ nxt }})
+{% endif %}
+{% if gate_offer_reboot | default(false) | bool %}          r / reboot      reboot anyway (nothing was updated)
+{% endif %}
+          q / quit / no   stop the whole run
+{% endif %}

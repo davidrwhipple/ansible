@@ -1,0 +1,21 @@
+{#- Datastore space before taking this VM's snapshot. For every datastore that
+    holds the VM's disks: free - (reserve of other VMs in this batch on that
+    datastore, admitted in inventory order) - this VM's reserve >= 0.
+    The reserve (patch_snapshot.required_gb) is room for the snapshot to grow while
+    dnf writes; normally only one server runs at a time. -#}
+{%- set short = [] -%}
+{%- for ds in patch_snapshot.datastores -%}
+{%- set ns = namespace(used=0, mine=true) -%}
+{%- for h in ansible_play_batch -%}
+{%- set hv = hostvars[h] -%}
+{%- if hv.patch_snapshot_ready | default(false) and not hv.patch_failed | default(false)
+      and ds in hv.patch_snapshot.datastores | default([]) -%}
+{%- set req = hv.patch_snapshot.required_gb | int -%}
+{%- set ok = (patch_snapshot.free_gb[ds] | int) - ns.used - req >= 0 -%}
+{%- if h == inventory_hostname -%}{%- set ns.mine = ok -%}{%- endif -%}
+{%- if ok -%}{%- set ns.used = ns.used + req -%}{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if not ns.mine -%}{%- set _ = short.append(ds ~ ' (' ~ patch_snapshot.free_gb[ds] ~ 'G free)') -%}{%- endif -%}
+{%- endfor -%}
+{{ {'fits': short | length == 0, 'short': short} | to_json }}

@@ -1,0 +1,267 @@
+---
+# ==========================================================================
+#  settings/settings.yml  -  the settings of snap-patch-reboot-check
+# ==========================================================================
+#
+#  Each setting has a note above it that says what it does.
+#  Lines that start with # are notes: they are not read.
+#
+#  To change a setting for one server only: put it on that server's line
+#  in input/inventory.ini.
+#  To change a setting for one run only:  -e name=value
+#  More help: usage.txt, "OPTIONS, SETTINGS AND FILES".
+#
+#  (Ansible reads this file as ansible/group_vars/all.yml, a link to it.)
+
+
+# ==========================================================================
+#  REPORT AND EMAIL
+# ==========================================================================
+
+# The customer (organization) the servers belong to, e.g. "Acme Corp".
+# Shown as "Prepared for" at the top of the report, in the report header
+# and footer, and in the email subject.
+# "" = not shown.
+patch_customer_name: ""
+
+# Send the report by email: true = yes, false = only save it.
+patch_send_email: true
+
+# Always send a copy to these addresses (as well as the "cc" in input/request.json).
+# For example: ["team@example.com", "boss@example.com"]
+patch_email_cc: []
+
+# The name and address the email comes from.
+patch_email_from_name: "Snap-Patch-Reboot-Check"
+patch_email_from: "snap-patch-reboot-check@{{ hostvars['localhost'].ansible_facts.fqdn | default('localhost') }}"
+
+# The program that sends the email.
+patch_sendmail_program: /usr/sbin/sendmail
+
+# Where reports are saved: in <this folder>/<date>-snap-patch-reboot-check/
+# (the folder you start the run in).
+patch_report_parent_folder: "{{ lookup('env', 'PWD') }}"
+
+# The request file (who asked, which ticket).
+patch_request_file: "{{ playbook_dir | dirname }}/input/request.json"
+
+
+# ==========================================================================
+#  SNAPSHOT
+# ==========================================================================
+#
+#  Before patching, each VM gets a vCenter snapshot named
+#  snap-patch-reboot-check-YYYYMMDD-HHMMSS-xxxx (no memory state).
+#  To roll back: vSphere Client > the VM > Snapshots > Revert,
+#  then power it on.
+
+# true  = a server is NOT patched unless its snapshot worked (safest).
+# false = patch it even without a snapshot.
+patch_require_snapshot: true
+
+# true = quiesce (pause) the server's file systems for the snapshot.
+# Needs VMware Tools on the server.
+patch_snapshot_quiesce: false
+
+# Free space needed on the VM's datastores before the snapshot is taken:
+# the larger of these two.
+patch_snapshot_min_free_gb: 20
+
+# ... and this percent of the disk space the VM uses.
+patch_snapshot_reserve_percent: 10
+
+
+# ==========================================================================
+#  UPDATE
+# ==========================================================================
+#
+#  RHEL:   "dnf update".
+#  Ubuntu: "apt-get full-upgrade" (like dnf update: installs new kernels
+#          and new dependencies, may remove old packages). Changed config
+#          files are kept as they are; the new version is saved next to
+#          them as .dpkg-dist and listed in the report.
+
+# Packages NOT to update. For example: ["kernel*", "postgresql*"]
+# (Ubuntu: exact names; they are put on hold just for the update.)
+patch_packages_to_skip: []
+
+# Give up on the update after this many seconds (3600 = 1 hour).
+patch_update_timeout_seconds: 3600
+
+# Ubuntu: wait this many seconds for another apt (or unattended-upgrades)
+# to finish first.
+patch_apt_lock_wait_seconds: 600
+
+
+# ==========================================================================
+#  REBOOT
+# ==========================================================================
+
+# false = a server with no updates is not rebooted (you are told).
+# true  = reboot it anyway.
+patch_reboot_even_without_updates: false
+
+# How many seconds to wait for the server to come back (1800 = 30 minutes).
+patch_reboot_timeout_seconds: 1800
+
+# After the reboot, wait up to this many seconds for its services to start.
+patch_startup_timeout_seconds: 300
+
+
+# ==========================================================================
+#  CHECKS AFTER THE REBOOT
+# ==========================================================================
+
+# Services that MUST be running after the reboot.
+# For example: ["httpd", "sshd"]
+patch_services_that_must_run: []
+
+# A disk this full (percent) gives a WARNING ...
+patch_disk_nearly_full_percent: 90
+
+# ... and this full a FAILED.
+patch_disk_full_percent: 100
+
+# Every service's state is recorded in run step a (before the update) and
+# again in run step g (after the reboot); the report lists every
+# difference. A service that was running before and is not after gives a
+# WARNING.
+#
+# Services that match these patterns come and go on their own (timers,
+# helpers, login sessions), so they are left out of that comparison.
+# (They are "regular expressions": ^ = starts with, $ = ends with.)
+patch_services_not_compared:
+  - '^user@'
+  - '^user-runtime-dir@'
+  - '^session-'
+  - '^sshd@'
+  - '^systemd-coredump@'
+  - '^dnf-makecache\.service$'
+  - '^(apt-daily|apt-daily-upgrade|unattended-upgrades|motd-news|update-notifier-download|ua-timer|esm-cache)\.service$'
+  - '^systemd-tmpfiles-clean\.service$'
+  - '^systemd-(hostnamed|localed|timedated)\.service$'
+  - '^(packagekit|fprintd|fwupd|man-db-cache-update)\.service$'
+  - '^(sysstat-collect|sysstat-summary|mlocate-updatedb|logrotate|unbound-anchor|raid-check)\.service$'
+  - '^insights-client'
+  - '^NetworkManager-dispatcher\.service$'
+  - '^sssd-(kcm|nss|pam|sudo|ssh|autofs|pac)\.service$'
+
+
+# ==========================================================================
+#  FREE SPACE ON THE SERVER (checked before the update)
+# ==========================================================================
+#
+#  The update is first tried out without installing anything, to learn
+#  how much it downloads and installs. Each file system then needs room
+#  for that, plus the minimum below.
+
+# The download needs this many times its size free (where packages are
+# downloaded to) ...
+patch_space_download_factor: 1.5
+
+# ... and the install this many times its size free (in /usr).
+patch_space_install_factor: 1.0
+
+# Where downloaded packages are kept, for each package tool.
+patch_package_cache_folders:
+  dnf: /var/cache/dnf
+  apt: /var/cache/apt/archives
+
+# Space that must always be free, in MB.
+patch_min_free_mb:
+  "/": 1024
+  "/var": 1024
+  "/tmp": 256
+
+# Space that must be free in /boot, in MB, when a new kernel comes.
+patch_min_free_mb_boot: 150
+
+# Free inodes (room for new files) every file system must have.
+patch_min_free_inodes: 10000
+
+
+# ==========================================================================
+#  VCENTER
+# ==========================================================================
+#
+#  The vCenter login is NOT kept here: it is in patch_vcenter_login_file
+#  below (made by step 2, ./2-setup-vcenter.sh; only you can read it).
+
+# The vCenter datacenter: its name, in quotes, e.g. "DC1".
+# "" = find it (works when vCenter has only one).
+# Several? 2-setup-vcenter.sh lists their names.
+patch_vcenter_datacenter: ""
+
+# The govc program (talks to vCenter).
+patch_govc_program: "{{ lookup('env', 'HOME') }}/bin/govc"
+
+# The file with the vCenter login.
+patch_vcenter_login_file: "{{ lookup('env', 'HOME') }}/.config/vcenter/govc.env"
+
+# vCenter's certificate (used if the file is there).
+patch_vcenter_certificate_file: "{{ lookup('env', 'HOME') }}/.config/vcenter/vcsa-ca.pem"
+
+
+# ==========================================================================
+#  SSH
+# ==========================================================================
+
+# Seconds to wait for SSH to answer at the start.
+patch_ssh_timeout_seconds: 60
+
+# The tool never patches or reboots the machine it runs on. For testing
+# only, true lets a DRY run (practice run) check it.
+patch_allow_dry_run_on_this_machine: false
+
+
+# ==========================================================================
+#  SUPPORTED SYSTEMS
+# ==========================================================================
+#
+#  Only these are patched: any other server is refused in run step a, and
+#  the tool will not run on any other system itself.
+#  RHEL and its copies (Rocky, Alma, Oracle, CentOS Stream) use dnf;
+#  Ubuntu uses apt.
+
+# System name (as Ansible reports it): the major versions allowed.
+patch_supported_systems:
+  RedHat:      [8, 9, 10]          # Red Hat Enterprise Linux
+  Rocky:       [8, 9, 10]          # Rocky Linux
+  AlmaLinux:   [8, 9, 10]
+  OracleLinux: [8, 9, 10]
+  CentOS:      [8, 9, 10]          # CentOS Stream
+  Ubuntu:      [20, 22, 24, 26]    # 20.04, 22.04, 24.04, 26.04 (and the releases between)
+
+# How each system is named in the reports.
+patch_system_names:
+  RedHat:      RHEL
+  Rocky:       Rocky Linux
+  AlmaLinux:   AlmaLinux
+  OracleLinux: Oracle Linux
+  CentOS:      CentOS Stream
+  Ubuntu:      Ubuntu
+
+
+# ==========================================================================
+#  SET BY THE TOOL  -  do not change these here
+# ==========================================================================
+
+# Practice run. Set by 6-dry-run.sh.
+patch_dry_run: false
+
+# Stop and ask after every run step. 7-run.sh sets this to true unless
+# --yes is given.
+patch_ask_at_checkpoints: false
+
+# A server's IP address: "ip=" on its line in input/inventory.ini. Ansible
+# calls this ansible_host, which sounds like the machine running the tool,
+# so the list uses ip= and it is passed on here. (An ansible_host= on a
+# server's line still works, and wins.)
+ansible_host: "{{ ip | default(inventory_hostname) }}"
+
+# Passed to lib/vc.sh.
+patch_vcenter_environment:
+  GOVC_DATACENTER: "{{ patch_vcenter_datacenter }}"
+  PATCH_GOVC_PROGRAM: "{{ patch_govc_program }}"
+  PATCH_VCENTER_LOGIN_FILE: "{{ patch_vcenter_login_file }}"
+  PATCH_VCENTER_CERTIFICATE_FILE: "{{ patch_vcenter_certificate_file }}"

@@ -1,0 +1,225 @@
+{#- Text report. Plain ASCII, lines <= 110 characters.
+    The HTML and PDF reports have the same sections, in the same order, with
+    the same labels:
+      Run Summary, Server Summary, then per server: numbered sections
+      (Server Details, Step Results, Errors, Snapshot, Disk Space Check,
+      Updates, Package Log, System State, Failed Services, Service Changes).
+    Layout: a section title is underlined with dashes; every "Label:" starts
+    at column 2 and every value at column 33 (row macro); every table is
+    indented 2; list items start with "- ". -#}
+{%- set titles = {'preflight': 'Pre-flight Checks', 'vcenter': 'vCenter Lookup', 'space': 'Space Check and Preview',
+                  'snapshot': 'Snapshot', 'patch': 'Update', 'reboot': 'Reboot', 'postcheck': 'Post-reboot Checks'} -%}
+{%- set stages = ['preflight', 'vcenter', 'space', 'snapshot', 'patch', 'reboot', 'postcheck'] -%}
+{#- the files (tasks/) that do each step; TOOL = the server's package tool -#}
+{%- set step_files = {'preflight': ['tasks/a-preflight.yml'], 'vcenter': ['tasks/b-find-vm.yml', 'tasks/b-vcenter.yml'],
+                       'space': ['tasks/c-space.yml', 'tasks/c-preview-TOOL.yml'], 'snapshot': ['tasks/d-snapshot.yml'],
+                       'patch': ['tasks/e-patch.yml', 'tasks/e-update-TOOL.yml'], 'reboot': ['tasks/f-reboot.yml'],
+                       'postcheck': ['tasks/g-postcheck.yml']} -%}
+{#- every status is shown in capitals -#}
+{%- set status_label = {'ok': 'OK', 'warning': 'WARNING', 'dry-run': 'DRY RUN', 'skipped': 'SKIPPED'} -%}
+{%- set req = patch_request.requester -%}
+{%- set rule = '=' * 110 -%}
+{%- macro st(s) -%}{{ status_label[s] | default(s | string | upper) }}{%- endmacro -%}
+{%- macro utc(t) -%}{{ t | string | regex_replace('^(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?Z$', '\\1 \\2 UTC') }}{%- endmacro -%}
+{%- macro wrap(text, indent) -%}
+{{ text | string | wordwrap(108 - indent, break_long_words=true) | indent(indent) }}
+{%- endmacro -%}
+{#- "  Label:                  value" - the value at column 33; a value that is
+    a list gets one item per line, all at column 33 -#}
+{%- macro row(label, value) -%}
+{{ '  %-31s' | format(label ~ ':') }}{{ wrap(value | join('\n') if value is not string and value is iterable else value, 33) }}
+{%- endmacro -%}
+{%- macro section(title) %}
+
+{{ title }}
+{{ '-' * (title | length) }}
+{%- endmacro -%}
+{#- a numbered section of a server: n is that server's counter -#}
+{%- macro numbered(n, title) -%}
+{%- set n.i = n.i + 1 -%}{{ section(n.i ~ '. ' ~ title) }}
+{%- endmacro -%}
+{%- macro note(text) -%}
+{{ '  Note: ' ~ text }}
+{%- endmacro -%}
+{% if patch_email_greeting %}
+{{ patch_email_greeting | wordwrap(78) }}
+
+{% endif %}
+{{ rule }}
+SNAP / PATCH / REBOOT / CHECK REPORT{{ '%74s' | format('*** DRY RUN: no snapshot, update or reboot ***' if patch_run.dry_run | bool else 'Run ' ~ patch_run.stamp) }}
+{{ rule }}
+{{ section('Run Summary') }}
+{% if patch_customer_name | default('') | trim %}
+{{ row('Prepared for', patch_customer_name | default('') | trim) }}
+{% endif %}
+{{ row('Date', patch_run.started[:10]) }}
+{{ row('Started', patch_run.started[11:]) }}
+{{ row('Finished', patch_finished_at[11:] if patch_finished_at[:10] == patch_run.started[:10] else patch_finished_at) }}
+{{ row('Duration', patch_run_minutes ~ ' minute' ~ ('' if patch_run_minutes | int == 1 else 's')) }}
+{{ row('Requested by', req.first_name ~ ' ' ~ req.last_name ~ ' <' ~ req.email ~ '>') }}
+{% if patch_request.ticket | default('') %}{{ row('Ticket', patch_request.ticket) }}
+{% endif %}
+{{ row('Performed by', patch_run.user) }}
+{{ row('Ansible host', patch_run.controller) }}
+{{ row('vCenter', patch_run.vcenter.name) }}
+{% if patch_run.vcenter.login_url | default('') %}{{ row('vCenter login', patch_run.vcenter.login_url) }}
+{% endif %}
+{{ row('Datacenter', patch_run.datacenter | regex_replace('^/', '')) }}
+{{ row('Result', [patch_result_counts.total ~ ' server' ~ ('' if patch_result_counts.total | int == 1 else 's'),
+                  patch_result_counts.SUCCESS ~ ' SUCCESS', patch_result_counts.WARNING ~ ' WARNING',
+                  patch_result_counts.STOPPED ~ ' STOPPED', patch_result_counts.FAILED ~ ' FAILED']) }}
+{{ section('Server Summary') }}
+{# (the operating system is under each server's Server Details: no room for it here within 110 columns) #}
+  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format('Server', 'Result', 'Snapshot', 'Updates', 'Reboot', 'Running kernel') }}
+  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format('-' * 28, '-' * 8, '-' * 8, '-' * 22, '-' * 6, '-' * 30) }}
+{% for h in patch_servers %}
+{%- set hv = hostvars[h] %}
+{%- set d = hv.patch_updates | default({}) %}
+{%- set upd = ('%s up, %s in, %s rm' | format(d.upgraded, d.installed, d.removed)) if d.transaction | default(false)
+              else 'None' if d.pre is defined
+              else ((d.preview.summary | join(', ')
+                     | regex_replace('Upgrade (\\d+)', '\\1 up') | regex_replace('Install (\\d+)', '\\1 in')
+                     | regex_replace('Remove (\\d+)', '\\1 rm') | regex_replace('Downgrade (\\d+)', '\\1 down')
+                     or 'None') ~ ' *') if d.preview is defined
+              else '-' %}
+  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format(h | truncate(28, true, '', 0), hv.patch_result | default('NOT RUN'),
+     st(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-', upd | truncate(22, true, '', 0),
+     ('Yes' if hv.patch_reboot.done | default(false) else 'No'), hv.patch_after.kernel | default('-')) }}
+{% endfor %}
+{% set pend = namespace(any=false) %}
+{% for h in patch_servers %}{% set d = hostvars[h].patch_updates | default({}) %}{% if d.preview is defined and not d.transaction | default(false) and d.pre is not defined %}{% set pend.any = true %}{% endif %}{% endfor %}
+{% if pend.any %}
+
+{{ note('* = pending: available but not installed.') }}
+{% endif %}
+{#- each server ends with \f (form feed): it starts a new page when printed #}
+{% for h in patch_servers %}
+{% set hv = hostvars[h] %}
+{%- set n = namespace(i=0) %}
+{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ h %}
+
+{{ rule }}
+{{ heading }}{{ '%*s' | format(110 - (heading | length), hv.patch_result | default('NOT RUN')) }}
+{{ rule }}
+{{ numbered(n, 'Server Details') }}
+{{ row('Operating system', hv.patch_os_name | default('-')) }}
+{{ row('IP address', hv.patch_server_ips | default([]) | join(', ') or '-') }}
+{% if hv.patch_vm.found | default(false) %}{{ row('VM', hv.patch_vm.name ~ ' (' ~ hv.patch_vm.moid ~ ')') }}
+{{ row('ESXi host', hv.patch_vm.host) }}
+{{ row('Guest OS (vCenter)', hv.patch_vm.guest_os) }}
+{% endif %}
+{{ numbered(n, 'Step Results') }}
+  {{ '%-2s %-23s %-8s %-8s %s' | format('#', 'Step', 'Status', 'Time', 'Details') }}
+  {{ '%-2s %-23s %-8s %-8s %s' | format('--', '-' * 23, '-' * 8, '-' * 8, '-' * 59) }}
+{% for s_name in stages %}
+{%- set s = hv.patch_steps[s_name] | default({}) %}
+{#- detail: a list, one finding per line (older runs: one string); then the step's warnings #}
+{%- set items = ([s.detail] if s.detail is string else s.detail | default([])) + (s.warnings | default([]) | map('regex_replace', '^', 'WARNING: ') | list) %}
+{%- set files = step_files[s_name] | map('replace', 'TOOL', hv.patch_package_tool | default('dnf')) | list %}
+  {{ '%-2s %-23s %-8s %-8s ' | format('abcdefg'[loop.index0], titles[s_name], st(s.status) if s.status is defined else 'NOT RUN', s.time | default('')) }}{{ ('- ' ~ wrap(items[0], 49)) if items else '' }}
+{% for i in range(1, [items | length, files | length + 1] | max) %}{{ ('  ' ~ '%-2s %-23s %-8s %-8s ' | format('', files[i - 1] if i <= files | length else '', '', '') ~ (('- ' ~ wrap(items[i], 49)) if i < items | length else '')) | regex_replace('\\s+$', '') }}
+{% endfor %}
+{% endfor %}
+{% if hv.patch_errors | default([]) %}
+{{ numbered(n, 'Errors') }}
+{% for e in hv.patch_errors %}  - {{ wrap(e, 4) }}
+{% endfor %}
+{% endif %}
+{% if hv.patch_snapshot.name is defined %}
+{%- set sn = hv.patch_snapshot %}
+{{ numbered(n, 'Snapshot') }}
+{{ row('Name', sn.name) }}
+{{ row('Status', st(sn.status | default('-'))) }}
+{% if sn.created | default('') %}{{ row('Taken', utc(sn.created)) }}
+{% endif %}
+{% if sn.rechecked | default('') %}{{ row('Verified before update', sn.rechecked ~ ' (still present)') }}
+{% endif %}
+{%- set acc = namespace(items=[]) %}
+{%- for k, v in sn.free_gb | default({}) | dictsort %}{% set acc.items = acc.items + [k ~ ': ' ~ '{:,}'.format(v | int) ~ ' GB'] %}{% endfor %}
+{{ row('Datastore free space', acc.items or '-') }}
+{{ row('Space required', 'about ' ~ sn.required_gb | default('?') ~ ' GB') }}
+{% if sn.others | default([]) %}{{ row('Existing snapshots', sn.others | map(attribute='name') | list) }}
+{% endif %}
+{% if sn.status | default('') == 'ok' %}{{ row('Rollback procedure', ['vSphere Client > ' ~ hv.patch_vm.name ~ ' > Snapshots >', 'revert to ' ~ sn.name]) }}
+{% endif %}
+{% for l in sn.problems | default([]) %}{{ row('Problem', l) }}
+{% endfor %}
+{% endif %}
+{% if hv.patch_space | default([]) %}
+{{ numbered(n, 'Disk Space Check (Before Update)') }}
+  {{ '%-22s %13s %10s %6s  %s' | format('Filesystem', 'Required (MB)', 'Free (MB)', 'Used', 'Result') }}
+  {{ '%-22s %13s %10s %6s  %s' | format('-' * 22, '-' * 13, '-' * 10, '-' * 6, '-' * 12) }}
+{% for s in hv.patch_space %}
+  {{ '%-22s %13s %10s %6s  %s' | format(s.mount | truncate(22, true, '', 0), '{:,}'.format(s.need_mb | int), '{:,}'.format(s.avail_mb | int), (s.pcent | string) ~ '%', 'OK' if s.ok else 'INSUFFICIENT') }}
+{% endfor %}
+
+{{ note('Required = download and install size plus the minimum free space kept.') }}
+{% endif %}
+{% set d = hv.patch_updates | default({}) %}
+{% if d.transaction | default(false) %}
+{{ numbered(n, 'Updates Installed') }}
+{{ row('Result', d.return_code) }}
+{{ row('Transaction', hv.patch_package_tool | default('') ~ ' ' ~ d.history_id) }}
+{{ row('Packages', d.upgraded ~ ' upgraded, ' ~ d.installed ~ ' installed, ' ~ d.removed ~ ' removed') }}
+{% elif d.preview is defined and not d.preview.nothing and d.pre is not defined %}
+{{ numbered(n, 'Pending Updates (Preview)') }}
+{{ row('Available', d.preview.summary | join(', ')) }}
+{{ row('Download size', d.preview.download_mb ~ ' MB') }}
+{{ row('Kernel update', 'Included' if d.preview.kernel else 'Not included') }}
+{% endif %}
+{% if d.log_notes | default([]) or d.log_problems | default([]) %}
+{{ numbered(n, 'Package Log (' ~ d.log_name | default('package log') ~ ')') }}
+{% for l in d.log_problems | default([]) %}  PROBLEM: {{ l | truncate(97) }}
+{% endfor %}
+{% for l in d.log_notes | default([]) %}  {{ l | truncate(106) }}
+{% endfor %}
+{% endif %}
+{% set p = hv.patch_after | default({}) %}
+{% if p.kernel is defined %}
+{%- set before = hv.patch_services_before_time | default('run step a') %}
+{{ numbered(n, 'System State After Reboot' if hv.patch_reboot.done | default(false) else 'Current System State') }}
+{{ row('Running kernel', p.kernel) }}
+{{ row('Newest installed kernel', 'Same (running the newest)' if p.latest_kernel == p.kernel else p.latest_kernel) }}
+{{ row('systemd state', p.state) }}
+{{ row('Reboot still required', p.needs_reboot | string | capitalize) }}
+{{ row('Uptime', p.uptime | regex_replace('^up ', '')) }}
+{% if p.services %}
+{%- set acc = namespace(items=[]) %}
+{%- for k, v in p.services.items() %}{% set acc.items = acc.items + [k ~ ': ' ~ v] %}{% endfor %}
+{{ row('Required services', acc.items) }}
+{% endif %}
+{%- set since = 'since the reboot' if hv.patch_reboot.done | default(false) else 'during this run' %}
+{%- set recovered_new = p.failed_since_boot | default([]) | rejectattr('failed_now') | rejectattr('failed_before') | list %}
+{{ numbered(n, 'Failed Services (Before Patching at ' ~ before ~ ', and Now)') }}
+{{ row('Newly failed, still failed', (p.failed_new | join(', ') ~ '   <-- NEW') if p.failed_new else 'None') }}
+{% set acc = namespace(items=[]) %}
+{% for f in recovered_new %}{% set acc.items = acc.items + ['%s   <-- NEW (failed %s, running again; last %s, %sx, %s)' | format(f.name, since, f.time, f.times, f.reason | truncate(40))] %}{% endfor %}
+{{ row('Newly failed, but recovered', acc.items or 'None') }}
+{{ row('Pre-existing, failed services', (p.failed_old | join(', ') ~ ' (still failed; not caused by this run)') if p.failed_old else 'None') }}
+{{ row('Resolved', p.failed_fixed | join(', ') or 'None') }}
+
+{{ note('only NEW failures need attention.') }}
+{{ numbered(n, 'Service Changes (Before Patching at ' ~ before ~ ', and Now)') }}
+{% if hv.patch_service_changes | default([]) %}
+{% set changes = hv.patch_service_changes %}
+{% set bad = changes | selectattr('stopped') | list | length + changes | rejectattr('stopped') | selectattr('failed') | list | length %}
+{{ row('Changes', changes | length ~ ' changed; ' ~ (bad ~ ' stopped or failed' if bad else 'none stopped or failed')) }}
+
+  {{ '%-40s %-28s %-28s %s' | format('Service', 'Before', 'Now', 'Flag') }}
+  {{ '%-40s %-28s %-28s %s' | format('-' * 40, '-' * 28, '-' * 28, '-' * 7) }}
+{% for c in hv.patch_service_changes %}
+  {{ ('%-40s %-28s %-28s %s' | format(c.name | truncate(40, true, '', 0), c.before, c.after, 'STOPPED' if c.stopped else ('FAILED' if c.failed else ''))) | trim }}
+{% endfor %}
+
+{% else %}
+{{ row('Changes', 'None (' ~ (hv.patch_services_before | default({}) | length) ~ ' services compared; ' ~ hv.patch_services_running_after | default('?') ~ ' running)') }}
+{% endif %}
+{% if hv.patch_service_changes_not_compared | default([]) %}
+{{ row('Not compared', hv.patch_service_changes_not_compared | join(', ') ~ ' (start and stop on their own)') }}
+{% endif %}
+{% endif %}
+{{ '\f' }}
+{% endfor %}
+
+{{ '-' * 110 }}
+Generated by snap-patch-reboot-check.yml - run {{ patch_run.stamp }}{{ ' (dry run)' if patch_run.dry_run | bool else '' }}

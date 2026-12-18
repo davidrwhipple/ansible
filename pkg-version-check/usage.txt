@@ -1,0 +1,253 @@
+PKG-VERSION-CHECK                                           how to use it
+==========================================================================
+
+    WHAT THIS TOOL DOES
+    WORDS YOU WILL SEE
+    SETUP (do once)
+    RUNNING IT
+    READING THE REPORT
+    WHEN SOMETHING GOES WRONG
+    OPTIONS, SETTINGS AND FILES
+    SETTING IT UP AT ANOTHER CLIENT
+
+
+WHAT THIS TOOL DOES
+-------------------
+
+  You give it a word, for example  java . For every server in your list
+  it finds:
+
+      - every package INSTALLED whose name contains that word
+        (any case: java finds java-17-openjdk, java-17-openjdk-headless,
+        tzdata-java ...)
+      - the version of each one that is installed
+      - the NEWEST version the server's own repositories offer
+
+  and writes a report: text, web page (HTML) and PDF. It can email it.
+
+  It changes NOTHING on the servers: it installs nothing, updates nothing,
+  restarts nothing. (It only refreshes the lists of available packages
+  first, so "newest" is up to date; see --no-refresh.)
+
+  Works on RHEL 8, 9, 10 (and Rocky, AlmaLinux, Oracle Linux, CentOS
+  Stream), which use dnf, and Ubuntu, which uses apt.
+
+
+WORDS YOU WILL SEE
+------------------
+
+  package        a piece of software installed with dnf or apt,
+                 e.g. openssl, bash, kernel
+  version        which release of a package, e.g. 1:1.1.1k-19.el8_10
+                 (RHEL) or 3.0.13-0ubuntu3.18 (Ubuntu)
+  repository     a place a server downloads packages from
+                 (e.g. rhel-9-for-x86_64-baseos-rpms, or
+                 archive.ubuntu.com noble-updates/main)
+  inventory      a text file listing the servers
+  Ansible host   the Linux machine you run this tool FROM
+  Ansible        the program that logs in to the servers and asks them.
+                 You do not need to know it: pkg-version-check.sh runs it
+
+
+SETUP (do once)
+---------------
+
+  1. Check this machine has what the tool needs:
+
+        $ cd ~/pkg-version-check
+        $ ./pkg-version-check.sh --check
+
+     Every line should say [ OK ]. A [MISS] line says how to fix it.
+
+  2. Your SSH key must let you log in to every server. Test one:
+
+        $ ssh app01.example.com
+
+     You should get in WITHOUT a password. Type  exit  to come back.
+     If it asks for a password, copy your key there once:
+
+        $ ssh-copy-id app01.example.com
+
+  3. List your servers, one per line, in  input/inventory.ini :
+
+        $ vi ~/pkg-version-check/input/inventory.ini
+
+     In vi: press  i  to type; when done press  Esc  then type  :wq  and
+     Enter. A server whose name is not in DNS gets its address too:
+
+        db01.example.com  ip=192.168.1.20
+
+  4. Optional, in settings/settings.yml:
+
+        pkg_customer_name: "Acme Corp"        on top of every report
+        pkg_email_to: "ops@example.com"       email every report there
+
+     Then check again:   ./pkg-version-check.sh --check
+
+
+RUNNING IT
+----------
+
+  Go to your reports folder first (reports are saved where you are):
+
+        $ cd ~/patch-reports
+
+  Then type the tool and the word to look for:
+
+        $ ~/pkg-version-check/pkg-version-check.sh java
+
+  You see what it is about to do, then (unless you gave --no-refresh) it
+  asks:
+
+        BECOME password:
+
+  This is your sudo password. If sudo needs none, just press Enter.
+
+  More than one word: put them all on the line:
+
+        $ ~/pkg-version-check/pkg-version-check.sh java python nginx
+
+  Exactly these package names only (not "contains"):
+
+        $ ~/pkg-version-check/pkg-version-check.sh --exact openssl httpd
+
+  Only some servers:
+
+        $ ~/pkg-version-check/pkg-version-check.sh -l app01,db01 java
+
+  Email the report as well:
+
+        $ ~/pkg-version-check/pkg-version-check.sh java --email you@example.com
+
+  At the end it prints where the report is, and the line to type to read
+  it, e.g.:
+
+        NEXT, to read the report, type:   less ~/patch-reports/2026-12-18-pkg-version-check/pkg-version-check-java-20261218-095522.txt
+
+  (In less: space = next page, q = quit.) The .html and .pdf files are in
+  the same folder: open them in a web browser / PDF reader, or attach them
+  to an email or ticket.
+
+
+READING THE REPORT
+------------------
+
+  Run Summary       when, what was looked for, how many servers, and how
+                    many of each status
+  Package Summary   grouped by server, one line per package found:
+                    Package  Installed  Latest available  Status
+                    ("same" = the newest available is the one installed;
+                     "N/A" = not installed, nothing to compare)
+  Server pages      one per server: its system, every installed version
+                    (a server can have several kernels), the newest
+                    available, and any errors
+
+  The status of each line:
+
+    UP TO DATE        installed, and it is the newest available. Nothing to do.
+    UPDATE AVAILABLE  installed, and a newer version is available: it would
+                      be installed by the next patching.
+    NOT IN REPOS      installed, but no repository the server uses has it
+                      (installed by hand, or its repository was removed).
+    NOT INSTALLED     nothing installed has the word in its name (the line
+                      shows the word as *java*). Latest available is N/A:
+                      there is nothing installed to compare.
+    NOT FOUND         nothing installed and nothing in the repositories.
+                      Check the spelling (names differ: RHEL "httpd" is
+                      Ubuntu "apache2").
+    UNREACHABLE       could not log in. See WHEN SOMETHING GOES WRONG.
+    FAILED            logged in, but the look-up did not work: the server's
+                      page says why.
+
+  "(+2)" after an installed version: 2 more versions are installed (usual
+  for kernels). The server's page lists them all.
+
+  A very long version (RHEL "module" packages) is on a line of its own,
+  with the rest of the line under it.
+
+
+WHEN SOMETHING GOES WRONG
+-------------------------
+
+  UNREACHABLE  "Could not resolve hostname"
+      The name is not in DNS. Add  ip=<address>  on its line in the
+      inventory.
+
+  UNREACHABLE  "Host key verification failed"
+      You have never logged in to it by that name or address. Log in once
+      by hand and answer  yes :   ssh <the name or address>
+
+  UNREACHABLE  "Permission denied"
+      Your key is not on that server yet:   ssh-copy-id <server>
+
+  Notes  "could not refresh the package lists"
+      The server cannot reach its repositories (network, proxy, or RHEL
+      subscription). "Latest available" is then from its older lists.
+
+  "Missing sudo password" / "incorrect sudo password"
+      Run again and type the right password at  BECOME password: , or add
+      --no-refresh (no sudo needed).
+
+  Email: WARNING: NOT sent
+      This machine cannot send mail (no sendmail, or it is not set up).
+      The report is still saved, and so is the email, as a .eml file next
+      to it: open it in a mail program, or send it later with
+          /usr/sbin/sendmail -t -oi < THE-FILE.eml
+
+  The run log (everything Ansible did) is in the report folder:
+  pkg-version-check-<date-time>.log
+
+
+OPTIONS, SETTINGS AND FILES
+---------------------------
+
+  pkg-version-check.sh [options] WORD [WORD...]
+
+    --exact        only packages with exactly these names
+    -i FILE        the list of servers (default: input/inventory.ini)
+    -l NAMES       only these servers, e.g. -l app01,db01
+    -o DIR         put the report folder here (default: where you are)
+    --email ADDR   email the report to ADDR
+    --no-email     do not email it (even if pkg_email_to is set)
+    --no-refresh   do not refresh package lists first (no sudo; "latest"
+                   may be a day or two old)
+    -y             ask nothing (for cron); sudo must then need no password
+    -K             with -y: ask the sudo password anyway
+    --check        only check this machine has what the tool needs
+    -h             help
+
+  Exit status: 0 = every server answered; not 0 = some were UNREACHABLE
+  or FAILED (the report is still written).
+
+  Settings: settings/settings.yml (each one is explained there):
+    pkg_customer_name      "Prepared for" on the reports, and in the email
+    pkg_email_to           email every report here ("" = no)
+    pkg_email_cc           and a copy to these
+    pkg_email_from, pkg_email_from_name, pkg_sendmail_program
+    pkg_match              contains (default) or exact
+    pkg_report_details     false = only the summary (short, for many servers)
+    pkg_refresh_metadata   same as --no-refresh when false
+    pkg_ssh_timeout_seconds
+
+  Reports: <where you are>/<YYYY-MM-DD>-pkg-version-check/
+             pkg-version-check-<word(s)>-<YYYYMMDD-HHMMSS>.txt / .html / .pdf
+             pkg-version-check-<word(s)>-<YYYYMMDD-HHMMSS>.eml   (when emailed)
+             pkg-version-check-<YYYYMMDD-HHMMSS>.log
+  Never inside the tool's folder: from there they go to ~/pkg-version-check-reports/.
+
+
+SETTING IT UP AT ANOTHER CLIENT
+-------------------------------
+
+  Pack the tool (here):
+
+        $ ~/pkg-version-check/tools/make-package.sh ~/
+
+  This makes ~/pkg-version-check-YYYY-MM-DD_HH-MM.tar.gz: the tool only, with no
+  servers, no customer name, no email addresses and no reports. Copy it to
+  the other client's Ansible host, then there:
+
+        $ tar -xzf pkg-version-check-YYYY-MM-DD_HH-MM.tar.gz -C ~
+        $ cd ~/pkg-version-check && ./pkg-version-check.sh --check
+
+  and follow SETUP above.

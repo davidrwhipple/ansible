@@ -1,0 +1,5 @@
+# Your own files: made from the .example files the first time a step runs.
+input/inventory.ini
+input/request.json
+# Made while a run is going.
+.run.lock

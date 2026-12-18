@@ -38,16 +38,17 @@
 {%- if r.ok -%}
 {%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, r.os, r.boot, r.dnf, r.upd,
       {'text': r.lock, 'color': 'warn' if r.locked else ('grey' if r.lock == 'n/a' else 'ink'), 'bold': r.locked},
-      r.kern]] -%}
+      r.kern,
+      {'text': r.latest, 'color': 'warn' if r.latest_state == 'newer' else ('grey' if r.latest_state == 'unknown' else 'ink'), 'bold': r.latest_state == 'newer'}]] -%}
 {%- else -%}
-{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, {'text': 'FAILED', 'color': 'bad', 'bold': true}, '-', '-', '-', '-', '-']] -%}
+{%- set acc.rows = acc.rows + [[r.num, {'text': r.host, 'bold': true}, {'text': 'FAILED' if r.reached else 'UNREACHABLE', 'color': 'bad', 'bold': true}, '-', '-', '-', '-', '-', '-']] -%}
 {%- endif -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Server Summary'},
-      {'type': 'table', 'columns': ['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel'],
+      {'type': 'table', 'columns': ['#', 'Host', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available'],
        'rows': acc.rows},
       {'type': 'text', 'color': 'muted',
-       'text': 'Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).'}] -%}
+       'text': 'Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Latest kernel available = the newest kernel in each server\'s own package lists (dnf / apt), as of their last refresh there: see Package lists. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).'}] -%}
 
 {#- ---- one part per server ---- -#}
 {%- for r in rows -%}
@@ -57,7 +58,9 @@
       + ([['Last OS update', r.dnf_full ~ '\n' ~ r.dnf_detail]] if r.has_dnf else [])
       + [['Last kernel update', r.upd_full]]
       + ([['Kernel locked', {'text': 'yes - ' ~ r.locked_why, 'color': 'warn', 'bold': true} if r.locked else 'no']] if r.has_lock else [])
-      + [['Running kernel', r.kern]] -%}
+      + [['Running kernel', r.kern]]
+      + [['Latest available', {'text': ((r.latest_full ~ ' - installed') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: the next update installs it') if r.latest_state == 'newer' else 'unknown - no package lists on the server to ask'), 'color': 'warn' if r.latest_state == 'newer' else 'ink', 'bold': r.latest_state == 'newer'}]]
+      + [['Package lists', ((r.latest_asof ~ ' (' ~ r.latest_tool ~ ', as of the last refresh on the server)') if r.latest_asof else 'none found')]] -%}
 {%- set acc = namespace(rows=[]) -%}
 {%- for k in r.kernels -%}
 {%- set acc.rows = acc.rows + [[loop.index | string, k, r.kernel_dates[loop.index0].split() | join(' ')]] -%}

@@ -46,9 +46,13 @@ systemd                                # timedatectl: this machine's time zone f
 # SERVERS BEING CHECKED (targets)
 # ============================================================================
 #   OS                  RHEL 8/9/10 (and rebuilds) - read with rpm and dnf
-#                       Ubuntu                      - read with dpkg's files and apt's logs
+#                       Ubuntu                      - read with dpkg's files, apt's logs and apt-cache
 #                       Any other system shows as FAILED.
 #   python3             built in; used by Ansible modules (see "Which ansible-core?" above)
 #   sudo                NOT needed: everything is read as your own user
-#   commands            RHEL: rpm, dnf (history only), date, uptime, grep, awk
-#                       Ubuntu: stat, zcat, awk, date, uptime (all built in)
+#   commands            RHEL: rpm, dnf (history, and repoquery from its cache), date, uptime,
+#                         grep, awk, stat
+#                       Ubuntu: stat, zcat, awk, date, uptime, dpkg-query, apt-cache (all built in)
+#   package lists       OPTIONAL: for "Latest kernel available", the package lists the server
+#                       already has (dnf cache / apt lists). None there: "unknown". This tool
+#                       never refreshes them (that needs sudo).

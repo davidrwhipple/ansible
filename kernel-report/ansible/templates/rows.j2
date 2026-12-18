@@ -9,6 +9,8 @@
     - Rows are sorted by the last OS update (newest first), then by
       hostname (A-Z) when the dates are the same.
     - num numbers the rows 1, 2, 3... in that sorted order.
+    - latest: the newest kernel the server's repositories offer (from its
+      own package lists, as of latest_asof): installed / NEWER: x / unknown.
     - Short fields (boot, upd, dnf) are for the summary table: the time is
       cut to minutes ("2026-12-17 15:20 PST"); the *_full fields keep the
       seconds, for the details. -#}
@@ -29,6 +31,12 @@
       'upd': ts(hv.rpt_updated | default('-')) | string,
       'dnf': (ts(hv.rpt_dnf | default('n/a')) | string) if ok else '-',
       'lock': ('n/a' if hv.rpt_locked is not defined else 'yes' if hv.rpt_locked | bool else 'no') if ok else '-',
+      'latest': ({'installed': 'installed', 'unknown': 'unknown'}[hv.rpt_latest_state | default('unknown')]
+                 | default('NEWER: ' ~ (hv.rpt_latest | default('') | regex_replace('^kernel-', ''))) if ok else '-'),
+      'latest_full': hv.rpt_latest | default('') | regex_replace('^kernel-', ''),
+      'latest_state': hv.rpt_latest_state | default('unknown'),
+      'latest_asof': hv.rpt_latest_asof | default(''),
+      'latest_tool': hv.rpt_latest_tool | default(''),
       'kern': hv.rpt_running | default('FAILED' if reached else 'UNREACHABLE') | regex_replace('^kernel-', ''),
       'boot_full': hv.rpt_last_boot | default('-'),
       'upd_full': hv.rpt_updated | default('-'),

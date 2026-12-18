@@ -10,6 +10,8 @@
 #     4. The kernel the host is running now
 #     5. RHEL only: the last time dnf applied updates
 #     6. RHEL only: whether the kernel is locked (versionlock or exclude=)
+#     7. The newest kernel the repositories offer (dnf / apt), from the
+#        package lists the server already has, and whether it is installed
 #
 #   It checks each host's OS first, then runs only the steps for that OS.
 #   At the end it writes one report, covering every host, on the machine
@@ -215,6 +217,26 @@
             rpt_locked: "{{ kernel_lock.stdout != 'no' }}"
             rpt_locked_why: "{{ '' if kernel_lock.stdout == 'no' else kernel_lock.stdout }}"
 
+        # Newest kernel in the dnf repositories, from the package lists this
+        # server already has (-C: its cache; no sudo, nothing downloaded, so
+        # it is only as new as the last "dnf makecache" or dnf run here).
+        # Output: newest kernel | date of those package lists
+        - name: "RHEL Step 9 - Find the newest kernel the repositories offer"
+          ansible.builtin.shell: |
+            latest=$(dnf -q -C repoquery --available --latest-limit 1 \
+                       --qf '%{name}-%{version}-%{release}.%{arch}' kernel 2>/dev/null | tail -n 1)
+            t=$(stat -c %Y /var/cache/dnf/*/repodata/repomd.xml 2>/dev/null | sort -n | tail -n 1)
+            echo "${latest}|${t:+$(date -d "@$t" '+%Y-%m-%d %H:%M %Z')}"
+          register: latest_kernel
+          changed_when: false        # Read-only command; it changes nothing
+          failed_when: false         # Optional: "unknown" in the report
+
+        - name: "RHEL Step 10 - Save the newest kernel available"
+          ansible.builtin.set_fact:
+            rpt_latest: "{{ latest_kernel.stdout | default('|') | split('|') | first }}"
+            rpt_latest_asof: "{{ (latest_kernel.stdout | default('|') | split('|'))[1] | default('') }}"
+            rpt_latest_tool: dnf
+
     # =================================================================
     # UBUNTU STEPS  (only run when the host is Ubuntu / Debian-family)
     # =================================================================
@@ -301,9 +323,59 @@
                  else 'apt history, "' ~ last_apt.stdout.split('|')[2]
                       ~ '", ' ~ last_apt.stdout.split('|')[3] ~ ' packages' }}
 
+        # Newest kernel apt offers for this server's kernel type (e.g.
+        # generic), from the package lists it already has (no sudo, nothing
+        # downloaded: only as new as the last "apt update" here).
+        # The kernel meta package (e.g. linux-image-generic or -virtual) is
+        # what "apt upgrade" follows; without one, the newest linux-image-*.
+        # Output: newest kernel | date of those package lists
+        - name: "Ubuntu Step 5 - Find the newest kernel the repositories offer"
+          ansible.builtin.shell: |
+            flavor=$(uname -r | sed -E 's/^[0-9.]+-[0-9]+-//')
+            meta=$(dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' 'linux-image-*' 2>/dev/null \
+                     | awk '$2 == "ii" && $1 !~ /^linux-image-(unsigned-)?[0-9]/ { print $1; exit }')
+            latest=""
+            if [ -n "$meta" ]; then
+              v=$(apt-cache policy "$meta" 2>/dev/null | awk '/Candidate:/ { print $2; exit }')
+              v=$(echo "$v" | sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+)[.-]([0-9]+).*/\1-\2/p')
+              [ -n "$v" ] && latest="$v-$flavor"
+            fi
+            if [ -z "$latest" ]; then
+              latest=$(apt-cache pkgnames linux-image- 2>/dev/null \
+                         | sed -nE "s/^linux-image-([0-9].*-${flavor})$/\1/p" | sort -V | tail -n 1)
+            fi
+            t=$(stat -c %Y /var/lib/apt/lists/*Release 2>/dev/null | sort -n | tail -n 1)
+            echo "${latest}|${t:+$(date -d "@$t" '+%Y-%m-%d %H:%M %Z')}"
+          register: latest_kernel
+          changed_when: false        # Read-only command; it changes nothing
+          failed_when: false         # Optional: "unknown" in the report
+
+        - name: "Ubuntu Step 6 - Save the newest kernel available"
+          ansible.builtin.set_fact:
+            rpt_latest: "{{ latest_kernel.stdout | default('|') | split('|') | first }}"
+            rpt_latest_asof: "{{ (latest_kernel.stdout | default('|') | split('|'))[1] | default('') }}"
+            rpt_latest_tool: apt
+
     # =================================================================
     # COMMON STEPS  (every host, whatever its OS)
     # =================================================================
+
+    # -----------------------------------------------------------------
+    # STEP A0: Is the newest kernel available already installed?
+    #   installed = it is (no kernel update waiting)
+    #   newer     = the repositories have a newer kernel: an update gets it
+    #   unknown   = no package lists here to ask (see "Package lists")
+    # -----------------------------------------------------------------
+    - name: "Step A0 - Compare the newest kernel available with the installed ones"
+      ansible.builtin.set_fact:
+        rpt_latest_state: >-
+          {%- set newest = (rpt_kernels | default([''], true) | first).split() | first | default('') -%}
+          {%- set installed = rpt_kernels | default([]) | map('split') | map('first') | list -%}
+          {%- if not rpt_latest | default('') -%}unknown
+          {%- elif rpt_latest in installed -%}installed
+          {%- elif (rpt_latest | regex_replace('^kernel-', '')) is version(newest | regex_replace('^kernel-', ''), '>', version_type='loose') -%}newer
+          {%- else -%}installed
+          {%- endif -%}
 
     # -----------------------------------------------------------------
     # STEP A: Build the sort key for the summary file: the last OS update
@@ -326,6 +398,7 @@
           - "Last kernel upd : {{ rpt_updated }}"
           - "Kernel locked   : {{ 'n/a (not RHEL)' if rpt_locked is not defined else ('yes - ' ~ rpt_locked_why) if rpt_locked | bool else 'no' }}"
           - "Running kernel  : {{ rpt_running }}"
+          - "Latest kernel   : {{ (rpt_latest | default('') or 'unknown') }} ({{ rpt_latest_state }}; {{ rpt_latest_tool | default('') }} package lists of {{ rpt_latest_asof | default('') or '?' }})"
           - "Last 3 kernel updates (newest first) and install dates:"
           - "{{ rpt_kernels }}"
 

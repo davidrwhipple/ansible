@@ -41,6 +41,8 @@ For every server in your list it finds:
 - the kernel the server is running now
 - the last time updates were applied (dnf on RHEL, apt on Ubuntu)
 - RHEL only: whether the kernel is locked (held back from updates)
+- the newest kernel the repositories offer (dnf / apt), and whether
+  it is installed yet
 ```
 
 and writes ONE report covering every server: text, web page (HTML) and
@@ -249,6 +251,10 @@ Server Summary   ONE line per server, newest "last OS update" first:
                    Last kernel update  when the newest kernel was installed
                    Kernel locked       yes / no (n/a on Ubuntu)
                    Running kernel      the kernel in use now
+                   Latest kernel available
+                                       installed = no newer kernel waiting;
+                                       NEWER: x = the next update installs
+                                       kernel x; unknown = see below
 SERVER n OF N    one part per server, with its status (OK, FAILED or
                  UNREACHABLE):
                    1. Server Details   the same, plus how the last update
@@ -261,6 +267,15 @@ SERVER n OF N    one part per server, with its status (OK, FAILED or
 Things to look for:
 
 ```text
+Latest kernel available  NEWER: ...
+    The repositories have a newer kernel than the server has: the next
+    update installs it (then a reboot runs it).
+Package lists  (in 1. Server Details)
+    The newest kernel is looked up in the package lists the server
+    already has, without sudo: it is only as new as their last refresh
+    (dnf makecache / apt update, or any dnf / apt run). Old date? On
+    that server:   sudo dnf makecache    or    sudo apt update
+
 Last kernel update is AFTER Last reboot
     A new kernel is installed but not in use yet: the server needs a
     reboot to run it.

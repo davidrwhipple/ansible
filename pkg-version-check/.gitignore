@@ -1,2 +1,4 @@
 # Your own list of servers: made from inventory.example.ini the first time.
 input/inventory.ini
+# Made by Python when it runs lib/make-pdf.py.
+__pycache__/

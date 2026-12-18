@@ -20,6 +20,10 @@
 {#- the heading of one word's group on a server page, e.g.
     "python: 97 packages found, all up to date", or
     "python: 97 packages found, 2 with an update available" -#}
+{#- short_name(h): the server's short name (web01, not web01.example.com), so the
+    tables stay narrow; an IP address stays whole, and so does a name
+    whose short name two servers share (the same rule in all three tools). -#}
+{%- macro short_name(h) -%}{{ h if h is match('^[0-9.]+$') or ':' in h or (pkg_servers | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | select('equalto', h.split('.') | first) | list | length) > 1 else h.split('.') | first }}{%- endmacro -%}
 {%- macro group_label(h, w) -%}
 {%- set g = pkg_summary.groups | selectattr('server', 'equalto', h) | selectattr('match', 'equalto', w) | first | default({}) -%}
 {%- set state = (g.updates ~ ' with an update available') if g.updates | default(0) > 0
@@ -64,7 +68,7 @@
      every package found is on its server's page ---- -#}
 {%- set acc = namespace(rows=[]) -%}
 {%- for g in pkg_summary.groups -%}
-{%- set acc.rows = acc.rows + [[g.server, g.os, g.match, g.found | string,
+{%- set acc.rows = acc.rows + [[short_name(g.server), g.os, g.match, g.found | string,
                                 {'text': g.latest, 'color': 'warn' if g.updates else ('muted' if g.latest in ['N/A - Not installed', '-'] else 'ink'), 'bold': g.updates > 0},
                                 {'text': g.status, 'color': color_of[g.status] | default('ink'), 'bold': true}]] -%}
 {%- endfor -%}
@@ -77,7 +81,7 @@
 {%- if pkg_summary.updates -%}
 {%- set acc = namespace(rows=[]) -%}
 {%- for u in pkg_summary.updates -%}
-{%- set acc.rows = acc.rows + [[u.server, {'text': u.package, 'bold': true}, u.installed, {'text': u.latest, 'color': 'warn'}]] -%}
+{%- set acc.rows = acc.rows + [[short_name(u.server), {'text': u.package, 'bold': true}, u.installed, {'text': u.latest, 'color': 'warn'}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Updates Available'},
                                    {'type': 'table', 'columns': ['Server', 'Package', 'Installed', 'Latest available'], 'rows': acc.rows}] -%}
@@ -89,7 +93,7 @@
 {%- set hv = hostvars[h] -%}
 {%- set n = namespace(i=0) -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'newpage'},
-      {'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ':  ' ~ h ~ '   -   ' ~ worst(hv.pkg_rows | default([]))}] -%}
+      {'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ':  ' ~ short_name(h) ~ '   -   ' ~ worst(hv.pkg_rows | default([]))}] -%}
 
 {%- set n.i = n.i + 1 -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'subbar', 'text': n.i ~ '. Server Details'},

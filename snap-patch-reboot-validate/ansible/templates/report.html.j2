@@ -41,6 +41,10 @@
 {%- set MONO = 'font-family:Menlo,Consolas,monospace;font-size:12px' -%}
 {%- set MUTED = 'color:#6b7380' -%}
 {#- a status as a capitalised label; grey=true for a count of zero -#}
+{#- short_name(h): the server's short name (web01, not web01.example.com), so the
+    tables stay narrow; an IP address stays whole, and so does a name
+    whose short name two servers share (the same rule in all three tools). -#}
+{%- macro short_name(h) -%}{{ h if h is match('^[0-9.]+$') or ':' in h or (patch_servers | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | select('equalto', h.split('.') | first) | list | length) > 1 else h.split('.') | first }}{%- endmacro -%}
 {%- macro status(s, grey=false) -%}
 {%- set w = status_label[s] | default(s | string | upper) -%}
 <span style="display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;font-weight:700;letter-spacing:.3px;color:#fff;background:{{ '#c3c9d1' if grey else colors[w] | default('#8c959f') }}">{{ w | e }}</span>
@@ -104,7 +108,7 @@
 {%- set hv = hostvars[h] %}
 {%- set d = hv.patch_updates | default({}) %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
-<td style="{{ TD }}"><a href="#{{ h | e }}" style="color:#0f4c99">{{ h | e }}</a></td>
+<td style="{{ TD }}"><a href="#{{ h | e }}" style="color:#0f4c99">{{ short_name(h) | e }}</a></td>
 <td style="{{ TD }}">{{ hv.patch_os_name | default('-') | e }}</td>
 <td style="{{ TD }}">{{ status(hv.patch_result | default('NOT RUN')) }}</td>
 <td style="{{ TD }}">{{ status(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-' }}</td>
@@ -122,7 +126,7 @@
 {%- set p = hv.patch_after | default({}) %}
 {%- set sn = hv.patch_snapshot | default({}) %}
 {%- set before = hv.patch_services_before_time | default('part 1') %}
-<h2 id="{{ h | e }}" style="page-break-before:always;break-before:page;{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ h | e }}" style="color:#ffffff;text-decoration:none">{{ h | e }}</a> &nbsp;{{ status(hv.patch_result | default('NOT RUN')) }}</h2>
+<h2 id="{{ h | e }}" style="page-break-before:always;break-before:page;{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ h | e }}" style="color:#ffffff;text-decoration:none">{{ short_name(h) | e }}</a> &nbsp;{{ status(hv.patch_result | default('NOT RUN')) }}</h2>
 
 {{ numbered(n, 'Server Details') }}
 <table style="{{ TABLE }}">

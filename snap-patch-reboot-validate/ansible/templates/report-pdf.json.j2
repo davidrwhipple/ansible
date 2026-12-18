@@ -29,6 +29,10 @@
                     'STOPPED': 'grey', 'SKIPPED': 'grey', 'DRY RUN': 'brand', 'NOT RUN': 'grey'} -%}
 {%- set doc = namespace(blocks=[]) -%}
 {#- a status cell: capitalised, coloured, bold -#}
+{#- short_name(h): the server's short name (web01, not web01.example.com), so the
+    tables stay narrow; an IP address stays whole, and so does a name
+    whose short name two servers share (the same rule in all three tools). -#}
+{%- macro short_name(h) -%}{{ h if h is match('^[0-9.]+$') or ':' in h or (patch_servers | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | select('equalto', h.split('.') | first) | list | length) > 1 else h.split('.') | first }}{%- endmacro -%}
 {%- macro status_text(s) -%}{{ status_label[s] | default(s | string | upper) }}{%- endmacro -%}
 {%- set bullet = '\u2022 ' -%}
 
@@ -66,7 +70,7 @@
               else '-' -%}
 {%- set result = hv.patch_result | default('NOT RUN') -%}
 {%- set snap = status_text(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-' -%}
-{%- set acc.rows = acc.rows + [[h, hv.patch_os_name | default('-'),
+{%- set acc.rows = acc.rows + [[short_name(h), hv.patch_os_name | default('-'),
                         {'text': result, 'color': color_of[result] | default('ink'), 'bold': true},
                         {'text': snap, 'color': color_of[snap] | default('ink'), 'bold': true}, upd,
                         'Yes' if hv.patch_reboot.done | default(false) else 'No',
@@ -81,7 +85,7 @@
 {%- set hv = hostvars[h] -%}
 {%- set n = namespace(i=0) -%}
 {%- set result = hv.patch_result | default('NOT RUN') -%}
-{%- set doc.blocks = doc.blocks + [{'type': 'newpage'}, {'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ': ' ~ h ~ '  -  ' ~ result}] -%}
+{%- set doc.blocks = doc.blocks + [{'type': 'newpage'}, {'type': 'bar', 'text': 'Server ' ~ loop.index ~ ' of ' ~ loop.length ~ ': ' ~ short_name(h) ~ '  -  ' ~ result}] -%}
 
 {#- Server Details -#}
 {%- set rows = [['Operating system', hv.patch_os_name | default('-')],

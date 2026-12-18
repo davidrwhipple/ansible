@@ -407,6 +407,8 @@ STOPPED   you stopped it at a question, or it never started
 FAILED    a part failed; the report says which one and why
 ```
 
+Servers are shown by their short name (web01, not web01.example.com).
+
 The report has one page per server, showing:
 
 ```text

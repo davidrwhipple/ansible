@@ -92,7 +92,7 @@
 </tr>
 {% endfor %}
 </table>
-<p style="{{ NOTE }}">Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Latest kernel available = the newest kernel in each server's own package lists (dnf / apt), as of their last refresh there: see Package lists. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).</p>
+<p style="{{ NOTE }}">Note: rows are sorted by the last OS update, newest first. A last kernel update after the last reboot means the new kernel is not in use yet: the server needs a reboot to run it. Latest kernel available = would an update (dnf update / apt upgrade) install a newer kernel: Up to date, or Update: the kernel it installs. Kernel locked = updates will not install a new kernel (n/a on Ubuntu).</p>
 
 {% for r in rows %}
 <h2 id="{{ r.host | e }}" style="{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ r.host | e }}" style="color:#ffffff;text-decoration:none">{{ r.host | e }}</a> &nbsp;{{ status(r) }}</h2>
@@ -105,7 +105,7 @@
 {{ fact('Last kernel update', r.upd_full | e) }}
 {% if r.has_lock %}{{ fact('Kernel locked', ('<span style="color:#b26b00;font-weight:600">yes</span> - ' ~ (r.locked_why | e)) if r.locked else 'no') }}{% endif %}
 {{ fact('Running kernel', '<span style="' ~ MONO ~ '">' ~ (r.kern | e) ~ '</span>') }}
-{{ fact('Latest available', ('<span style="color:#b26b00;font-weight:600">' if r.latest_state == 'newer' else '<span>') ~ (((r.latest_full ~ ' - installed') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: the next update installs it') if r.latest_state == 'newer' else 'unknown - no package lists on the server to ask') | e) ~ '</span>') }}
+{{ fact('Latest available', ('<span style="color:#b26b00;font-weight:600">' if r.latest_state == 'newer' else '<span>') ~ (((r.latest_full ~ ' - installed: up to date (' ~ r.latest_tool ~ ' has no newer kernel)') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: an update (' ~ ('dnf update' if r.latest_tool == 'dnf' else 'apt upgrade') ~ ') installs it') if r.latest_state == 'newer' else ('unknown - ' ~ (r.latest_tool or 'dnf / apt') ~ ' could not be asked (see Package lists)')) | e) ~ '</span>') }}
 {{ fact('Package lists', ((r.latest_asof ~ ' (' ~ r.latest_tool ~ ', as of the last refresh on the server)') if r.latest_asof else 'none found') | e) }}
 </table>
 

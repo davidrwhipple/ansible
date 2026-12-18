@@ -74,8 +74,8 @@ KERNEL UPDATE REPORT{{ '%90s' | format('Run ' ~ kr_stamp) }}
 {% endfor %}
 
 {{ note('rows are sorted by the last OS update, newest first.') }}
-{{ note('Latest kernel available = the newest kernel in each server\'s own package') }}
-        lists (dnf / apt), as of their last refresh there: see Package lists.
+{{ note('Latest kernel available = would an update (dnf update / apt upgrade)') }}
+        install a newer kernel: Up to date, or Update: the kernel it installs.
 {{ note('a last kernel update after the last reboot means the new kernel is not') }}
         in use yet: the server needs a reboot to run it.
 {#- each server starts with \f (form feed): a new page when printed #}
@@ -97,7 +97,7 @@ KERNEL UPDATE REPORT{{ '%90s' | format('Run ' ~ kr_stamp) }}
 {{ row('Kernel locked', ('yes - ' ~ r.locked_why) if r.locked else 'no') }}
 {% endif %}
 {{ row('Running kernel', r.kern) }}
-{{ row('Latest available', ((r.latest_full ~ ' - installed') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: the next update installs it') if r.latest_state == 'newer' else 'unknown - no package lists on the server to ask')) }}
+{{ row('Latest available', ((r.latest_full ~ ' - installed: up to date (' ~ r.latest_tool ~ ' has no newer kernel)') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: an update (' ~ ('dnf update' if r.latest_tool == 'dnf' else 'apt upgrade') ~ ') installs it') if r.latest_state == 'newer' else ('unknown - ' ~ (r.latest_tool or 'dnf / apt') ~ ' could not be asked (see Package lists)'))) }}
 {{ row('Package lists', ((r.latest_asof ~ ' (' ~ r.latest_tool ~ ', as of the last refresh on the server)') if r.latest_asof else 'none found')) }}
 {{ section('2. Last 3 Kernel Updates (newest first)') }}
 {% set kw = ([6] + (r.kernels | map('length') | list)) | max %}

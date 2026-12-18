@@ -18,6 +18,10 @@
 {#- every status is shown in capitals -#}
 {%- set status_label = {'ok': 'OK', 'warning': 'WARNING', 'dry-run': 'DRY RUN', 'skipped': 'SKIPPED'} -%}
 {%- set rule = '=' * 110 -%}
+{#- short_name(h): the server's short name (web01, not web01.example.com), so the
+    tables stay narrow; an IP address stays whole, and so does a name
+    whose short name two servers share (the same rule in all three tools). -#}
+{%- macro short_name(h) -%}{{ h if h is match('^[0-9.]+$') or ':' in h or (patch_servers | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | select('equalto', h.split('.') | first) | list | length) > 1 else h.split('.') | first }}{%- endmacro -%}
 {%- macro st(s) -%}{{ status_label[s] | default(s | string | upper) }}{%- endmacro -%}
 {%- macro utc(t) -%}{{ t | string | regex_replace('^(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?Z$', '\\1 \\2 UTC') }}{%- endmacro -%}
 {%- macro wrap(text, indent) -%}
@@ -80,7 +84,7 @@ SNAP / PATCH / REBOOT / VALIDATE REPORT{{ '%74s' | format('*** DRY RUN: no snaps
                      | regex_replace('Remove (\\d+)', '\\1 rm') | regex_replace('Downgrade (\\d+)', '\\1 down'))
                      ~ ' *') if d.preview.summary | default([]) | length > 0 else 'None') if d.preview is defined
               else '-' %}
-  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format(h | truncate(28, true, '', 0), hv.patch_result | default('NOT RUN'),
+  {{ '%-28s %-8s %-8s %-22s %-6s %s' | format(short_name(h) | truncate(28, true, '', 0), hv.patch_result | default('NOT RUN'),
      st(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-', upd | truncate(22, true, '', 0),
      ('Yes' if hv.patch_reboot.done | default(false) else 'No'), hv.patch_after.kernel | default('-')) }}
 {% endfor %}
@@ -94,7 +98,7 @@ SNAP / PATCH / REBOOT / VALIDATE REPORT{{ '%74s' | format('*** DRY RUN: no snaps
 {% for h in patch_servers %}
 {% set hv = hostvars[h] %}
 {%- set n = namespace(i=0) %}
-{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ h %}
+{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ short_name(h) %}
 
 {{ rule }}
 {{ heading }}{{ '%*s' | format(110 - (heading | length), hv.patch_result | default('NOT RUN')) }}

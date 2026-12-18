@@ -218,24 +218,36 @@
             rpt_locked: "{{ kernel_lock.stdout != 'no' }}"
             rpt_locked_why: "{{ '' if kernel_lock.stdout == 'no' else kernel_lock.stdout }}"
 
-        # Newest kernel in the dnf repositories, from the package lists this
-        # server already has (-C: its cache; no sudo, nothing downloaded, so
-        # it is only as new as the last "dnf makecache" or dnf run here).
-        # Output: newest kernel | date of those package lists
-        - name: "RHEL Step 9 - Find the newest kernel the repositories offer"
+        # Would "dnf update" install a newer kernel? (the same question
+        # pkg-version-validate asks: dnf repoquery --upgrades). No sudo,
+        # nothing installed; dnf may refresh its package lists for this user
+        # first. A kernel in a repository that is OLDER than the installed
+        # one is not an update, so it is not shown.
+        # Output: ok or failed | the update's kernel (empty: none) | date of
+        # the package lists
+        - name: "RHEL Step 9 - Ask dnf whether an update has a newer kernel"
           ansible.builtin.shell: |
-            latest=$(dnf -q -C repoquery --available --latest-limit 1 \
-                       --qf '%{name}-%{version}-%{release}.%{arch}' kernel 2>/dev/null | tail -n 1)
-            t=$(stat -c %Y /var/cache/dnf/*/repodata/repomd.xml 2>/dev/null | sort -n | tail -n 1)
-            echo "${latest}|${t:+$(date -d "@$t" '+%Y-%m-%d %H:%M %Z')}"
+            if upd=$(dnf -q repoquery --upgrades --latest-limit 1 \
+                       --qf '%{name}-%{version}-%{release}.%{arch}' kernel 2>/dev/null); then
+              rc=ok
+            else
+              rc=failed
+            fi
+            t=$(stat -c %Y /var/cache/dnf/*/repodata/repomd.xml /var/tmp/dnf-"$(id -un)"-*/*/repodata/repomd.xml 2>/dev/null | sort -n | tail -n 1)
+            echo "${rc}|$(echo "$upd" | tail -n 1)|${t:+$(date -d "@$t" '+%Y-%m-%d %H:%M %Z')}"
           register: latest_kernel
           changed_when: false        # Read-only command; it changes nothing
           failed_when: false         # Optional: "unknown" in the report
 
-        - name: "RHEL Step 10 - Save the newest kernel available"
+        # No update: the latest kernel available is the newest installed one.
+        - name: "RHEL Step 10 - Save the latest kernel available"
           ansible.builtin.set_fact:
-            rpt_latest: "{{ latest_kernel.stdout | default('|') | split('|') | first }}"
-            rpt_latest_asof: "{{ (latest_kernel.stdout | default('|') | split('|'))[1] | default('') }}"
+            rpt_latest_ok: "{{ (latest_kernel.stdout | default('failed||')).split('|')[0] == 'ok' }}"
+            rpt_latest: >-
+              {{ (latest_kernel.stdout | default('failed||')).split('|')[1]
+                 or ((rpt_kernels | default([''], true) | first).split() | first | default('')
+                     if (latest_kernel.stdout | default('failed||')).split('|')[0] == 'ok' else '') }}
+            rpt_latest_asof: "{{ (latest_kernel.stdout | default('failed||')).split('|')[2] | default('') }}"
             rpt_latest_tool: dnf
 
     # =================================================================
@@ -324,9 +336,11 @@
                  else 'apt history, "' ~ last_apt.stdout.split('|')[2]
                       ~ '", ' ~ last_apt.stdout.split('|')[3] ~ ' packages' }}
 
-        # Newest kernel apt offers for this server's kernel type (e.g.
-        # generic), from the package lists it already has (no sudo, nothing
-        # downloaded: only as new as the last "apt update" here).
+        # Would "apt upgrade" install a newer kernel? apt's candidate for this
+        # server's kernel type (e.g. generic) is what an upgrade installs; it
+        # is compared with the installed kernels in Step A0. From the package
+        # lists the server already has (no sudo, nothing downloaded: only as
+        # new as the last "apt update" here).
         # The kernel meta package (e.g. linux-image-generic or -virtual) is
         # what "apt upgrade" follows; without one, the newest linux-image-*.
         # Output: newest kernel | date of those package lists
@@ -362,17 +376,18 @@
     # =================================================================
 
     # -----------------------------------------------------------------
-    # STEP A0: Is the newest kernel available already installed?
-    #   installed = it is (no kernel update waiting)
-    #   newer     = the repositories have a newer kernel: an update gets it
-    #   unknown   = no package lists here to ask (see "Package lists")
+    # STEP A0: Would an update (dnf update / apt upgrade) install a newer
+    #   kernel?
+    #   installed = no: the latest kernel available is installed (up to date)
+    #   newer     = yes: an update installs it
+    #   unknown   = dnf / apt could not be asked (see "Package lists")
     # -----------------------------------------------------------------
     - name: "Step A0 - Compare the newest kernel available with the installed ones"
       ansible.builtin.set_fact:
         rpt_latest_state: >-
           {%- set newest = (rpt_kernels | default([''], true) | first).split() | first | default('') -%}
           {%- set installed = rpt_kernels | default([]) | map('split') | map('first') | list -%}
-          {%- if not rpt_latest | default('') -%}unknown
+          {%- if not rpt_latest | default('') or not rpt_latest_ok | default(true) | bool -%}unknown
           {%- elif rpt_latest in installed -%}installed
           {%- elif (rpt_latest | regex_replace('^kernel-', '')) is version(newest | regex_replace('^kernel-', ''), '>', version_type='loose') -%}newer
           {%- else -%}installed

@@ -56,9 +56,9 @@ formatted). You do not need to know Ansible: the scripts run it for you.
 
   A last kernel update after the last reboot means the new kernel is not in
   use yet: the server needs a reboot.
-  Latest kernel available: the newest kernel the server's repositories offer
-  (dnf / apt), from its own package lists (their date is in the details):
-  `installed`, or `NEWER: <kernel>` when the next update would install one.
+  Latest kernel available: would an update (`dnf update` / `apt upgrade`)
+  install a newer kernel? `Up to date`, or `Update: <kernel>` (the kernel it
+  installs). Host names are shown short (`web01`, not `web01.example.com`).
 - **One part per server** (SERVER n OF N, with its status): 1. Server Details
   (also how the last update was run, and why the kernel is locked if it is)
   and 2. Last 3 Kernel Updates, with their install dates.

@@ -263,6 +263,7 @@ READING THE REPORT
   Package Summary   ONE line per server and word, however many packages
                     match it (all the python3-... packages: one line):
                       Server  Search  Found  Latest available  Status
+                    Server = its short name (web01, not web01.example.com).
                     Found = how many installed packages match.
                     Latest available:
                       Update available (N)  N of them have a newer version

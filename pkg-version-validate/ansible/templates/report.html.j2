@@ -29,6 +29,10 @@
 {%- set NOTE = 'margin:6px 0 0 3%;padding-left:8px;font-size:12px;color:#6b7380' -%}
 {%- set MONO = 'font-family:Menlo,Consolas,monospace;font-size:12px' -%}
 {%- set MUTED = 'color:#6b7380' -%}
+{#- short_name(h): the server's short name (web01, not web01.example.com), so the
+    tables stay narrow; an IP address stays whole, and so does a name
+    whose short name two servers share (the same rule in all three tools). -#}
+{%- macro short_name(h) -%}{{ h if h is match('^[0-9.]+$') or ':' in h or (pkg_servers | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | select('equalto', h.split('.') | first) | list | length) > 1 else h.split('.') | first }}{%- endmacro -%}
 {%- macro status(s, grey=false) -%}
 <span style="display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;font-weight:700;letter-spacing:.3px;color:#fff;white-space:nowrap;background:{{ '#c3c9d1' if grey else colors[s] | default('#8c959f') }}">{{ s | e }}</span>
 {%- endmacro -%}
@@ -107,7 +111,7 @@
 {{ header_row(['Server', 'Operating system', 'Search', 'Found', 'Latest available', 'Status']) }}
 {% for g in pkg_summary.groups %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
-<td style="{{ TD }}">{% if pkg_report_details | bool %}<a href="#{{ g.server | e }}" style="color:#0f4c99">{{ g.server | e }}</a>{% else %}{{ g.server | e }}{% endif %}</td>
+<td style="{{ TD }}">{% if pkg_report_details | bool %}<a href="#{{ g.server | e }}" style="color:#0f4c99">{{ short_name(g.server) | e }}</a>{% else %}{{ short_name(g.server) | e }}{% endif %}</td>
 <td style="{{ TD }}">{{ g.os | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ g.match | e }}</td>
 <td style="{{ TD }};text-align:right">{{ g.found }}</td>
@@ -124,7 +128,7 @@
 {{ header_row(['Server', 'Package', 'Installed', 'Latest available']) }}
 {% for u in pkg_summary.updates %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
-<td style="{{ TD }}">{{ u.server | e }}</td>
+<td style="{{ TD }}">{{ short_name(u.server) | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ u.package | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ u.installed | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ u.latest | e }}</td>
@@ -137,7 +141,7 @@
 {% for h in pkg_servers %}
 {%- set hv = hostvars[h] %}
 {%- set n = namespace(i=0) %}
-<h2 id="{{ h | e }}" style="page-break-before:always;break-before:page;{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ h | e }}" style="color:#ffffff;text-decoration:none">{{ h | e }}</a> &nbsp;{{ status(worst(hv.pkg_rows | default([]))) }}</h2>
+<h2 id="{{ h | e }}" style="page-break-before:always;break-before:page;{{ H2 }};margin-top:36px"><span style="font-weight:400">Server {{ loop.index }} of {{ loop.length }}:</span> <a href="#{{ h | e }}" style="color:#ffffff;text-decoration:none">{{ short_name(h) | e }}</a> &nbsp;{{ status(worst(hv.pkg_rows | default([]))) }}</h2>
 
 {{ numbered(n, 'Server Details') }}
 <table style="{{ TABLE }}">

@@ -9,19 +9,26 @@
     - Rows are sorted by the last OS update (newest first), then by
       hostname (A-Z) when the dates are the same.
     - num numbers the rows 1, 2, 3... in that sorted order.
-    - latest: the newest kernel the server's repositories offer (from its
-      own package lists, as of latest_asof): installed / NEWER: x / unknown.
+    - latest: would an update (dnf update / apt upgrade) install a newer
+      kernel? Up to date / Update: x / Unknown (dnf / apt could not be asked).
+    - host: the server's short name (web01, not web01.example.com), so the
+      tables stay narrow; an IP address stays whole, and so does a name
+      whose short name two servers share. fqdn: the name as listed.
     - Short fields (boot, upd, dnf) are for the summary table: the time is
       cut to minutes ("2026-12-17 15:20 PST"); the *_full fields keep the
       seconds, for the details. -#}
 {%- macro ts(v) %}{{ (v[:16] ~ ' ' ~ v.split()[-1]) if v | length > 16 else v }}{% endmacro -%}
+{%- set listed = kr_servers | default([]) -%}
+{%- macro short(h) %}{{ h if h is match('^[0-9.]+$') or ':' in h else h.split('.') | first }}{% endmacro -%}
+{%- set shorts = listed | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | list -%}
 {%- set rows = [] -%}
 {%- for h in kr_servers | default([]) if not hostvars[h].kr_other_os | default(false) -%}
 {%- set hv = hostvars[h] -%}
 {%- set ok = hv.rpt_running is defined -%}
 {%- set reached = hv.kr_reachable | default(false) | bool -%}
 {%- set _ = rows.append({
-      'host': h,
+      'host': h if h is match('^[0-9.]+$') or ':' in h or (shorts | select('equalto', short(h) | string) | list | length) > 1 else short(h) | string,
+      'fqdn': h,
       'ok': ok,
       'reached': reached,
       'problem': hv.kr_problem | default('') if not reached else '',
@@ -31,8 +38,8 @@
       'upd': ts(hv.rpt_updated | default('-')) | string,
       'dnf': (ts(hv.rpt_dnf | default('n/a')) | string) if ok else '-',
       'lock': ('n/a' if hv.rpt_locked is not defined else 'yes' if hv.rpt_locked | bool else 'no') if ok else '-',
-      'latest': ({'installed': 'installed', 'unknown': 'unknown'}[hv.rpt_latest_state | default('unknown')]
-                 | default('NEWER: ' ~ (hv.rpt_latest | default('') | regex_replace('^kernel-', ''))) if ok else '-'),
+      'latest': ({'installed': 'Up to date', 'unknown': 'Unknown'}[hv.rpt_latest_state | default('unknown')]
+                 | default('Update: ' ~ (hv.rpt_latest | default('') | regex_replace('^kernel-', ''))) if ok else '-'),
       'latest_full': hv.rpt_latest | default('') | regex_replace('^kernel-', ''),
       'latest_state': hv.rpt_latest_state | default('unknown'),
       'latest_asof': hv.rpt_latest_asof | default(''),

@@ -10,6 +10,10 @@
 {%- set customer = pkg_customer_name | default('') | trim -%}
 {%- set rank = {'FAILED': 0, 'UNREACHABLE': 0, 'UPDATE AVAILABLE': 1, 'NOT IN REPOS': 2, 'UP TO DATE': 3,
                 'NOT INSTALLED': 4, 'NOT FOUND': 5} -%}
+{#- short_name(h): the server's short name (web01, not web01.example.com), so the
+    tables stay narrow; an IP address stays whole, and so does a name
+    whose short name two servers share (the same rule in all three tools). -#}
+{%- macro short_name(h) -%}{{ h if h is match('^[0-9.]+$') or ':' in h or (pkg_servers | map('regex_replace', '^([^.:]+)\\..*$', '\\1') | select('equalto', h.split('.') | first) | list | length) > 1 else h.split('.') | first }}{%- endmacro -%}
 {%- macro wrap(text, indent) -%}
 {{ text | string | wordwrap(108 - indent, break_long_words=true) | indent(indent) }}
 {%- endmacro -%}
@@ -75,7 +79,7 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
   {{ fmt | format('Server', 'Search', 'Found', 'Latest available', 'Status') }}
   {{ fmt | format('-' * 28, '-' * 16, '-' * 6, '-' * 22, '-' * 16) }}
 {% for g in pkg_summary.groups %}
-  {{ fmt | format(g.server | truncate(28, true, '', 0), g.match | truncate(16, true, '', 0), g.found, g.latest, g.status) }}
+  {{ fmt | format(short_name(g.server) | truncate(28, true, '', 0), g.match | truncate(16, true, '', 0), g.found, g.latest, g.status) }}
 {% endfor %}
 
 {{ note('Found = installed packages ' ~ ('whose name contains the word.' if pkg_match == 'contains' else 'with that exact name.')) }}
@@ -87,7 +91,7 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
   {{ '%-28s %-30s %s' | format('Server', 'Package', 'Installed  ->  Latest available') }}
   {{ '%-28s %-30s %s' | format('-' * 28, '-' * 30, '-' * 48) }}
 {% for u in pkg_summary.updates %}
-  {{ '%-28s %-30s %s' | format(u.server | truncate(28, true, '', 0), u.package | truncate(30, true, '', 0), u.installed | replace(' more)', ')') ~ '  ->  ' ~ u.latest) }}
+  {{ '%-28s %-30s %s' | format(short_name(u.server) | truncate(28, true, '', 0), u.package | truncate(30, true, '', 0), u.installed | replace(' more)', ')') ~ '  ->  ' ~ u.latest) }}
 {% endfor %}
 {% endif %}
 {% if pkg_report_details | bool %}
@@ -95,7 +99,7 @@ PACKAGE VERSION REPORT{{ '%88s' | format('Run ' ~ pkg_run.stamp) }}
 {% for h in pkg_servers %}
 {% set hv = hostvars[h] %}
 {%- set n = namespace(i=0) %}
-{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ h %}
+{%- set heading = 'SERVER ' ~ loop.index ~ ' OF ' ~ loop.length ~ ': ' ~ short_name(h) %}
 {{ '\f' }}
 {{ rule }}
 {{ heading }}{{ '%*s' | format(110 - (heading | length), worst(hv.pkg_rows | default([]))) }}

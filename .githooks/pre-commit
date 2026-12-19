@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+#
+# pre-commit - stops a commit that would put site data in git.
+#
+# This repository must hold no customer or site data, so it can be copied
+# anywhere. Before each commit this looks at what is being committed and
+# stops it if it finds:
+#   - a site file: input/*.ini, input/*.json, input/*.txt (except the
+#     *.example.* files), *.eml, a report, a log, a .run.lock;
+#   - a filled-in <tool>_email_to or <tool>_inventory_file setting (they
+#     must be "" in git: each machine fills in its own);
+#   - an email address that is not an example (@example.com / .org / .net,
+#     @vsphere.local, the git co-author line);
+#   - an IPv4 address outside the example ranges (192.0.2.x, 198.51.100.x,
+#     203.0.113.x, 192.168.1.x, 10.0.0.x, 127.x, 0.0.0.0);
+#   - any word listed in .git/info/site-words (one per line: customer
+#     names, domains, host names). That file is never committed.
+#
+# Turn it on (once per clone):   git config core.hooksPath .githooks
+# Skip it for one commit (only if you are sure):   git commit --no-verify
+
+set -o nounset -o pipefail
+
+top="$(git rev-parse --show-toplevel)"
+words="${top}/.git/info/site-words"
+found=0
+
+problem() {
+  echo "  $*" >&2
+  found=1
+}
+
+# Files that must never be committed.
+while IFS= read -r f; do
+  case "${f}" in
+    */input/*.example.*) ;;
+    */input/*.ini | */input/*.json | */input/*.txt | *.eml | *.log \
+      | *-reports/* | */.run.lock | */.result-*)
+      problem "site file: ${f}" ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+# The lines being added.
+added="$(git diff --cached -U0 --diff-filter=ACMR \
+  | grep -E '^\+' | grep -v -E '^\+\+\+ ')"
+
+while IFS= read -r l; do
+  [[ -n "${l}" ]] && problem "filled-in setting (must be \"\" in git): ${l#+}"
+done < <(grep -E '^\+[a-z]+_(email_to|inventory_file):' <<<"${added}" \
+  | grep -v -E ':[[:space:]]*(""|'"''"')?[[:space:]]*(#.*)?$')
+
+while IFS= read -r a; do
+  [[ -n "${a}" ]] && problem "email address: ${a}"
+done < <(grep -o -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' <<<"${added}" \
+  | grep -v -i -E '@example\.(com|org|net)$|@vsphere\.local$|^noreply@anthropic\.com$' | sort -u)
+
+while IFS= read -r a; do
+  [[ -n "${a}" ]] && problem "IP address: ${a}"
+done < <(grep -o -E '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' <<<"${added}" \
+  | grep -v -E '^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|192\.168\.1\.|10\.0\.0\.|127\.|0\.0\.0\.0$)' \
+  | sort -u)
+
+if [[ -s "${words}" ]]; then
+  while IFS= read -r w; do
+    [[ -z "${w}" || "${w}" == \#* ]] && continue
+    grep -q -i -F -- "${w}" <<<"${added}" && problem "site word: ${w}"
+    git diff --cached --name-only | grep -q -i -F -- "${w}" \
+      && problem "site word in a file name: ${w}"
+  done < "${words}"
+fi
+
+if (( found )); then
+  echo >&2
+  echo "Commit stopped: the lines above are site data, and this repository" >&2
+  echo "must hold none. Take them out (git diff --cached shows what is being" >&2
+  echo "committed), then commit again." >&2
+  exit 1
+fi
+exit 0

@@ -1,0 +1,6 @@
+# settings.yml: git always stores the site settings <tool>_email_to and
+# <tool>_inventory_file as "" (each machine keeps its own values; see
+# .githooks/README). Needs, once per clone:
+#   git config filter.site-settings.clean "sed -E 's/^([a-z]+_(email_to|inventory_file)):.*$/\1: \"\"/'"
+#   git config filter.site-settings.smudge cat
+*/settings/settings.yml filter=site-settings

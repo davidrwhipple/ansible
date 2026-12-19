@@ -1,0 +1,22 @@
+Keeping site data out of this repository
+========================================
+
+This repository holds no customer or site data, so it can be copied
+anywhere. Two guards keep it that way. Turn them on once in each clone
+(type these in the repository's top folder):
+
+    git config core.hooksPath .githooks
+    git config filter.site-settings.clean "sed -E 's/^([a-z]+_(email_to|inventory_file)):.*\$/\1: \"\"/'"
+    git config filter.site-settings.smudge cat
+    git config filter.site-settings.required true
+
+1. pre-commit (this folder) stops a commit that adds site data: site
+   files (input/inventory.ini, request.json, email.txt, .eml, reports),
+   a filled-in email or server-list setting, a real email or IP address,
+   or a word from .git/info/site-words (your customer names, domains and
+   host names, one per line; that file is never committed).
+
+2. The site-settings filter (.gitattributes): git always stores
+   <tool>_email_to and <tool>_inventory_file in settings/settings.yml as
+   "", whatever this machine has saved there. Your own values stay in
+   your copy and are not shown as changes.

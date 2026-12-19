@@ -158,7 +158,12 @@ servers_listed() {
   [[ -n "$(procedure_servers "${inventory}")" ]] && return 0
   while true; do
     echo
-    if [[ -f "${inventory}" ]]; then
+    local why=""
+    [[ -f "${inventory}" ]] && why="$(procedure_inventory_error "${inventory}")"
+    if [[ -n "${why}" ]]; then
+      echo " The list of servers could not be read: $(shown "${inventory}"), ${why}"
+      echo " (a line is: name  ip=ADDRESS  # what it is for - only # starts a note)"
+    elif [[ -f "${inventory}" ]]; then
       echo " No servers are listed yet in $(shown "${inventory}")."
     else
       echo " The list of servers was not found: $(shown "${inventory}")"

@@ -34,8 +34,10 @@
 {%- macro state(r) -%}
 {{ 'OK' if r.ok else ('FAILED' if r.reached else 'UNREACHABLE') }}
 {%- endmacro -%}
-{%- set heads = ['#', 'Host', 'Purpose', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available'] -%}
-{%- set keys = ['num', 'host', 'purpose_short', 'os', 'boot', 'dnf', 'upd', 'lock', 'kern', 'latest'] -%}
+{%- set heads = ['#', 'Host', 'Purpose', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked'] -%}
+{%- set keys = ['num', 'host', 'purpose_short', 'os', 'boot', 'dnf', 'upd', 'lock'] -%}
+{#- the last column: Running kernel over Latest kernel available -#}
+{%- set last_head = 'Running / Latest kernel available' -%}
 {%- set w = [] -%}
 {%- for k in keys -%}
 {%- set _ = w.append(([heads[loop.index0] | length] + (rows | map(attribute=k) | map('length') | list)) | max) -%}
@@ -64,13 +66,19 @@ KERNEL UPDATE REPORT{{ '%90s' | format('Run ' ~ kr_stamp) }}
                   failed ~ ' FAILED',
                   unreachable ~ ' UNREACHABLE']) }}
 {{ section('Server Summary') }}
+{% set lw = ([last_head | length] + (rows | map(attribute='kern') | map('length') | list) + (rows | map(attribute='latest') | map('length') | list)) | max %}
 {% set cells = [] %}{% for k in keys %}{% set _ = cells.append(heads[loop.index0].ljust(w[loop.index0])) %}{% endfor %}
-  {{ (cells | join('  ')).rstrip() }}
+  {{ (cells | join('  ')) }}  {{ last_head }}
 {% set cells = [] %}{% for k in keys %}{% set _ = cells.append('-' * w[loop.index0]) %}{% endfor %}
-  {{ cells | join('  ') }}
+  {{ cells | join('  ') }}  {{ '-' * (lw + 10) }}
 {% for r in rows %}
 {% set cells = [] %}{% for k in keys %}{% set _ = cells.append(r[k].ljust(w[loop.index0])) %}{% endfor %}
-  {{ (cells | join('  ')).rstrip() }}
+{% if r.ok %}
+  {{ cells | join('  ') }}  {{ ('Running   ' ~ r.kern).rstrip() }}
+  {{ ' ' * ((cells | join('  ')) | length) }}  {{ 'Latest    ' ~ r.latest }}
+{% else %}
+  {{ cells | join('  ') }}  {{ r.kern }}
+{% endif %}
 {% endfor %}
 
 {{ note('rows are sorted by the last OS update, newest first.') }}

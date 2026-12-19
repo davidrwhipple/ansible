@@ -309,6 +309,10 @@ find_servers() {
                        | sed -n '/^ *hosts (/d; s/^ \{2,\}//p')
   (( ${#hosts[@]} > 0 )) && return 0
   if [[ -z "${limit}" ]]; then
+    local why
+    why="$(procedure_inventory_error "${inventory}")"
+    [[ -z "${why}" ]] || die "the list of servers could not be read: ${inventory}, ${why}" \
+        "(a line is: name  ip=ADDRESS  # what it is for - only # starts a note)"
     die "no servers selected - list them in ${inventory}" \
         "(one name per line; see usage.txt)"
   fi

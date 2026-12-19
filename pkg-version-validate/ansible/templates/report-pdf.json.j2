@@ -69,7 +69,7 @@
 {%- set acc = namespace(rows=[]) -%}
 {%- for g in pkg_summary.groups -%}
 {%- set acc.rows = acc.rows + [[short_name(g.server), g.purpose, g.os, g.match, g.found | string,
-                                {'text': g.latest, 'color': 'warn' if g.updates else ('muted' if g.latest in ['N/A - Not installed', '-'] else 'ink'), 'bold': g.updates > 0},
+                                {'text': g.latest, 'color': 'warn' if g.updates else ('muted' if g.latest in ['N/A - Not installed', '-'] else ('good' if g.latest == 'Up to date' else 'ink')), 'bold': g.updates > 0 or g.latest == 'Up to date'},
                                 {'text': g.status, 'color': color_of[g.status] | default('ink'), 'bold': true}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Package Summary'},
@@ -81,10 +81,10 @@
 {%- if pkg_summary.updates -%}
 {%- set acc = namespace(rows=[]) -%}
 {%- for u in pkg_summary.updates -%}
-{%- set acc.rows = acc.rows + [[short_name(u.server), {'text': u.package, 'bold': true}, u.installed, {'text': u.latest, 'color': 'warn'}]] -%}
+{%- set acc.rows = acc.rows + [[short_name(u.server), {'text': u.package, 'bold': true}, {'text': 'Installed\nLatest available', 'color': 'muted'}, {'text': u.installed ~ '\n' ~ u.latest, 'color': 'warn'}]] -%}
 {%- endfor -%}
 {%- set doc.blocks = doc.blocks + [{'type': 'bar', 'text': 'Updates Available'},
-                                   {'type': 'table', 'columns': ['Server', 'Package', 'Installed', 'Latest available'], 'rows': acc.rows}] -%}
+                                   {'type': 'table', 'columns': ['Server', 'Package', '', 'Installed / Latest available'], 'widths': [0.2, 0.33, 0.13, 0.34], 'rows': acc.rows}] -%}
 {%- endif -%}
 
 {#- ---- one page per server ---- -#}

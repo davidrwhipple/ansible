@@ -319,6 +319,10 @@ find_servers() {
                        | sed -n '/^ *hosts (/d; s/^ \{2,\}//p')
   (( ${#hosts[@]} > 0 )) && return 0
   if [[ -z "${limit}" ]]; then
+    local why
+    why="$(procedure_inventory_error "${inventory}")"
+    [[ -z "${why}" ]] || die "the list of servers could not be read: ${inventory}, ${why}" \
+        "(a line is: name  ip=ADDRESS  # what it is for - only # starts a note)"
     die "no servers selected - list them in ${inventory}" \
         "(one name per line; see usage.txt)"
   fi
@@ -436,6 +440,9 @@ main() {
   local rc
   local report
   parse_options "$@"
+  # -y (no questions) with no word: say so now, before the checks.
+  (( ${#packages[@]} > 0 )) || [[ "${yes}" != true ]] \
+    || die "give a word to look for, e.g. ./4a-report-packages.sh -y java"
   read_request
   procedure_banner 4a "the package report (4a-report-packages.sh)"
   take_lock

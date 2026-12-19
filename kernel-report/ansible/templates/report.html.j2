@@ -76,22 +76,21 @@
 
 <h2 style="{{ H2 }}">Server Summary</h2>
 <table style="{{ TABLE }}">
-{{ header_row(['#', 'Host', 'Purpose', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running kernel', 'Latest kernel available']) }}
+{{ header_row(['#', 'Host', 'Purpose', 'OS', 'Last reboot', 'Last OS update', 'Last kernel update', 'Kernel locked', 'Running / Latest kernel available']) }}
 {% for r in rows %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }};text-align:right">{{ r.num }}</td>
 <td style="{{ TD }}"><a href="#{{ r.host | e }}" style="color:#0f4c99">{{ r.host | e }}</a></td>
-<td style="{{ TD }}{{ (';' ~ MUTED) if r.purpose == '-' else '' }}">{{ r.purpose | e }}</td>
+<td style="{{ TD }};min-width:140px;width:140px{{ (';' ~ MUTED) if r.purpose == '-' else '' }}">{{ r.purpose | e }}</td>
 {% if r.ok %}
 <td style="{{ TD }}">{{ r.os | e }}</td>
 <td style="{{ TD }}">{{ r.boot | e }}</td>
 <td style="{{ TD }}">{{ r.dnf | e }}</td>
 <td style="{{ TD }}">{{ r.upd | e }}</td>
 <td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if r.locked else (';' ~ MUTED if r.lock == 'n/a' else '') }}">{{ r.lock | e }}</td>
-<td style="{{ TD }};{{ MONO }}">{{ r.kern | e }}</td>
-<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if r.latest_state == 'newer' else (';' ~ MUTED if r.latest_state == 'unknown' else '') }}">{{ r.latest | e }}</td>
+<td style="{{ TD }}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="{{ MUTED }};font-size:11px;padding:1px 10px 1px 0;white-space:nowrap;vertical-align:top">Running</td><td style="padding:1px 0;vertical-align:top;{{ MONO }}">{{ r.kern | e }}</td></tr><tr><td style="{{ MUTED }};font-size:11px;padding:1px 10px 1px 0;white-space:nowrap;vertical-align:top">Latest available</td><td style="padding:1px 0;vertical-align:top{{ ';color:#b26b00;font-weight:600' if r.latest_state == 'newer' else (';color:#b26b00;font-weight:600' if r.latest_state == 'unknown' else ';color:#178038;font-weight:600') }}">{{ r.latest | e }}</td></tr></table></td>
 {% else %}
-<td style="{{ TD }}" colspan="7">{{ label('FAILED' if r.reached else 'UNREACHABLE', '#cc2130') }} <span style="{{ MUTED }}">{{ ('a step failed (see the log)' if r.reached else (r.problem or 'no answer')) | e }}</span></td>
+<td style="{{ TD }}" colspan="6">{{ label('FAILED' if r.reached else 'UNREACHABLE', '#cc2130') }} <span style="{{ MUTED }}">{{ ('a step failed (see the log)' if r.reached else (r.problem or 'no answer')) | e }}</span></td>
 {% endif %}
 </tr>
 {% endfor %}
@@ -110,7 +109,7 @@
 {{ fact('Last kernel update', r.upd_full | e) }}
 {% if r.has_lock %}{{ fact('Kernel locked', ('<span style="color:#b26b00;font-weight:600">yes</span> - ' ~ (r.locked_why | e)) if r.locked else 'no') }}{% endif %}
 {{ fact('Running kernel', '<span style="' ~ MONO ~ '">' ~ (r.kern | e) ~ '</span>') }}
-{{ fact('Latest available', ('<span style="color:#b26b00;font-weight:600">' if r.latest_state == 'newer' else '<span>') ~ (((r.latest_full ~ ' - installed: up to date (' ~ r.latest_tool ~ ' has no newer kernel)') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: an update (' ~ ('dnf update' if r.latest_tool == 'dnf' else 'apt upgrade') ~ ') installs it') if r.latest_state == 'newer' else ('unknown - ' ~ (r.latest_tool or 'dnf / apt') ~ ' could not be asked (see Package lists)')) | e) ~ '</span>') }}
+{{ fact('Latest available', ('<span style="color:#b26b00;font-weight:600">' if r.latest_state == 'newer' else '<span style="color:#178038;font-weight:600">' if r.latest_state == 'installed' else '<span style="color:#b26b00;font-weight:600">') ~ (((r.latest_full ~ ' - installed: up to date (' ~ r.latest_tool ~ ' has no newer kernel)') if r.latest_state == 'installed' else (r.latest_full ~ ' - NOT installed yet: an update (' ~ ('dnf update' if r.latest_tool == 'dnf' else 'apt upgrade') ~ ') installs it') if r.latest_state == 'newer' else ('unknown - ' ~ (r.latest_tool or 'dnf / apt') ~ ' could not be asked (see Package lists)')) | e) ~ '</span>') }}
 {{ fact('Package lists', ((r.latest_asof ~ ' (' ~ r.latest_tool ~ ', as of the last refresh on the server)') if r.latest_asof else 'none found') | e) }}
 </table>
 

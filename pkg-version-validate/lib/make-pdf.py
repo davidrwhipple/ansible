@@ -603,27 +603,33 @@ class Document:
                           else natural[c] * room / rest for c in range(count)]
         line_height = size + 2.5
 
+        # A header too long for its column wraps onto more lines.
+        heads = [wrap(str(columns[c]), "bold", size, widths[c] - 2 * pad)
+                 for c in range(count)]
+        head_height = max(len(lines) for lines in heads) * line_height + 4
+
         def header():
-            self.need(line_height + 6)
+            self.need(head_height + 2)
             self.rect(
                 MARGIN,
-                self.y - line_height - 4,
+                self.y - head_height,
                 CONTENT_WIDTH,
-                line_height + 4,
+                head_height,
                 "brand",
             )
             x = MARGIN
             for c in range(count):
-                self.write(
-                    x + pad,
-                    self.y - size - 2,
-                    str(columns[c]),
-                    "bold",
-                    size,
-                    "white",
-                )
+                for i, line in enumerate(heads[c]):
+                    self.write(
+                        x + pad,
+                        self.y - size - 2 - i * line_height,
+                        line,
+                        "bold",
+                        size,
+                        "white",
+                    )
                 x += widths[c]
-            self.y -= line_height + 4
+            self.y -= head_height
 
         header()
         for number, row in enumerate(rows):

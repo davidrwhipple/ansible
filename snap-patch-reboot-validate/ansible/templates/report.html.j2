@@ -110,7 +110,7 @@
 {%- set d = hv.patch_updates | default({}) %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }}"><a href="#{{ h | e }}" style="color:#0f4c99">{{ short_name(h) | e }}</a></td>
-<td style="{{ TD }}{{ (';' ~ MUTED) if not patch_purposes[h] | default('') else '' }}">{{ (patch_purposes[h] | default('') or '-') | e }}</td>
+<td style="{{ TD }};min-width:140px;width:140px{{ (';' ~ MUTED) if not patch_purposes[h] | default('') else '' }}">{{ (patch_purposes[h] | default('') or '-') | e }}</td>
 <td style="{{ TD }}">{{ hv.patch_os_name | default('-') | e }}</td>
 <td style="{{ TD }}">{{ status(hv.patch_result | default('NOT RUN')) }}</td>
 <td style="{{ TD }}">{{ status(hv.patch_snapshot.status) if hv.patch_snapshot.status is defined else '-' }}</td>

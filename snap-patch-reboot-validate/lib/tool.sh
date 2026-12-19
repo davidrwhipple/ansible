@@ -78,7 +78,7 @@ procedure_servers() {
               | if $a == "" or ($a | contains("{{")) then null else $a end)
             // $h),
            ($v.ansible_user // $me),
-           ($v.vm_name // ($h | split(".")[0]))]
+           ($v.vm_name // (if ($h | test("^[0-9.]+$")) then $h else ($h | split(".")[0]) end))]
         | @tsv'
 }
 

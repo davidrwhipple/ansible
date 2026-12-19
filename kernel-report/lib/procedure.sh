@@ -269,6 +269,22 @@ PY
 }
 
 #######################################
+# Why Ansible cannot read a list of servers (an inventory file), if it
+# cannot: e.g. "line 5: Expected key=value host variable assignment, got: ;"
+# Arguments:
+#   The file.
+# Outputs:
+#   The reason (nothing if the file reads fine) to STDOUT.
+#######################################
+procedure_inventory_error() {
+  LC_ALL=C.UTF-8 ANSIBLE_INVENTORY_UNPARSED_WARNING=true \
+    ansible-inventory -i "$1" --playbook-dir "${PROCEDURE_ANSIBLE}" --list 2>&1 >/dev/null \
+    | tr '\n' ' ' | sed 's/\[WARNING\]:/\n/g' \
+    | sed -n "s/.*${1##*/}:\([0-9][0-9]*\): *\(.*\)/line \1: \2/p" \
+    | sed 's/[[:space:]]\{2,\}/ /g; s/[[:space:]]*$//' | head -n 1
+}
+
+#######################################
 # Says that a list of servers (an inventory file) was not found, and the
 # input/ file of that name if there is one ("-i other.ini" typed in the
 # tool's folder, for input/other.ini).

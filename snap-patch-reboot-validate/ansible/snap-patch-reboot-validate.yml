@@ -157,7 +157,7 @@
   vars:
     patch_run: "{{ hostvars['localhost'].patch_run }}"
     patch_request: "{{ hostvars['localhost'].patch_request }}"
-    patch_vm_name: "{{ vm_name | default(inventory_hostname.split('.')[0]) }}"
+    patch_vm_name: "{{ vm_name | default(inventory_hostname if inventory_hostname is match('^[0-9.]+$') else inventory_hostname.split('.')[0]) }}"
     patch_files_folder: "{{ playbook_dir | dirname }}/lib"
     patch_templates_folder: "{{ playbook_dir }}/templates"
     patch_vcenter_settings: "{{ snap_vcenter_environment | combine({'GOVC_DATACENTER': patch_run.datacenter}) }}"

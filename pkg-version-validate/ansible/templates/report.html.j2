@@ -113,11 +113,11 @@
 {% for g in pkg_summary.groups %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }}">{% if pkg_report_details | bool %}<a href="#{{ g.server | e }}" style="color:#0f4c99">{{ short_name(g.server) | e }}</a>{% else %}{{ short_name(g.server) | e }}{% endif %}</td>
-<td style="{{ TD }}{{ (';' ~ MUTED) if g.purpose == '-' else '' }}">{{ g.purpose | e }}</td>
+<td style="{{ TD }};min-width:140px;width:140px{{ (';' ~ MUTED) if g.purpose == '-' else '' }}">{{ g.purpose | e }}</td>
 <td style="{{ TD }}">{{ g.os | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ g.match | e }}</td>
 <td style="{{ TD }};text-align:right">{{ g.found }}</td>
-<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if g.updates else (';' ~ MUTED if g.latest in ['N/A - Not installed', '-'] else '') }}">{{ g.latest | e }}</td>
+<td style="{{ TD }}{{ ';color:#b26b00;font-weight:600' if g.updates else (';' ~ MUTED if g.latest in ['N/A - Not installed', '-'] else (';color:#178038;font-weight:600' if g.latest == 'Up to date' else '')) }}">{{ g.latest | e }}</td>
 <td style="{{ TD }}">{{ status(g.status) }}</td>
 </tr>
 {% endfor %}
@@ -127,13 +127,12 @@
 {% if pkg_summary.updates %}
 <h2 style="{{ H2 }}">Updates Available</h2>
 <table style="{{ TABLE }}">
-{{ header_row(['Server', 'Package', 'Installed', 'Latest available']) }}
+{{ header_row(['Server', 'Package', 'Installed / Latest available']) }}
 {% for u in pkg_summary.updates %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }}">{{ short_name(u.server) | e }}</td>
 <td style="{{ TD }};{{ MONO }}">{{ u.package | e }}</td>
-<td style="{{ TD }};{{ MONO }}">{{ u.installed | e }}</td>
-<td style="{{ TD }};{{ MONO }}">{{ u.latest | e }}</td>
+<td style="{{ TD }}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Installed</td><td style="padding:1px 0;vertical-align:top;{{ MONO }}">{{ u.installed | e }}</td></tr><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Latest available</td><td style="padding:1px 0;vertical-align:top;{{ MONO }}"><span style="color:#b26b00;font-weight:600">{{ u.latest | e }}</span></td></tr></table></td>
 </tr>
 {% endfor %}
 </table>
@@ -164,7 +163,7 @@
 {% for r in hv.pkg_rows | default([]) | selectattr('match', 'equalto', w) %}
 <tr style="background:{{ loop.cycle('#ffffff', '#f3f7fc') }}">
 <td style="{{ TD }};{{ MONO }};font-weight:600">{{ r.package | e }}</td>
-<td style="{{ TD }}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Installed</td><td style="padding:1px 0;vertical-align:top">{{ versions(r.installed, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed') }}</td></tr><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Latest available</td><td style="padding:1px 0;vertical-align:top">{{ '<span style="' ~ MUTED ~ '">N/A - Not installed</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')}}</td></tr></table></td>
+<td style="{{ TD }}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Installed</td><td style="padding:1px 0;vertical-align:top">{{ versions(r.installed, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'Not installed') }}</td></tr><tr><td style="{{ MUTED }};font-size:11px;padding:1px 12px 1px 0;white-space:nowrap;vertical-align:top">Latest available</td><td style="padding:1px 0;vertical-align:top{{ ';color:#178038' if r.status == 'UP TO DATE' else '' }}">{{ '<span style="' ~ MUTED ~ '">N/A - Not installed</span>' if r.status in ['NOT INSTALLED', 'NOT FOUND'] else versions(r.latest, 'Unknown' if r.status in ['UNREACHABLE', 'FAILED'] else 'None found')}}</td></tr></table></td>
 <td style="{{ TD }}">{{ status(r.status) }}{% for e in r.errors %}<div style="color:#cc2130;font-size:12px;margin-top:4px">{{ e | e }}</div>{% endfor %}</td>
 </tr>
 {% endfor %}

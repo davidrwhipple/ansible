@@ -24,6 +24,7 @@ readonly PROCEDURE_RUN_EXAMPLE="java"
 readonly PROCEDURE_SENDMAIL_SETTING="pkg_sendmail_program"
 readonly PROCEDURE_INVENTORY_SETTING="pkg_inventory_file"
 readonly PROCEDURE_SEND_EMAIL_SETTING="pkg_send_email"
+readonly PROCEDURE_EMAIL_TO_SETTING="pkg_email_to"
 # The quick checks of steps 2 and later that 1-requirements.sh --preflight
 # runs before every step-4 run (as well as step 1's).
 readonly PROCEDURE_PREFLIGHT_CHECKS=(2a-ssh-key.sh 3a-mail.sh)

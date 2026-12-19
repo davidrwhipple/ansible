@@ -32,9 +32,14 @@ snap_customer_name: ""
 
 # Send the report by email: true = yes, false = never (the report is still
 # written, and saved as a .eml file). The address is the one that passed
-# the email test (step 3); --email ADDR sends to ADDR for one run, even
-# when this is false; --no-email sends nothing.
+# the email test (step 3 saves it below, as snap_email_to); --email ADDR
+# sends to ADDR for one run, even when this is false; --no-email sends
+# nothing.
 snap_send_email: true
+
+# Who gets the report: step 3 (./3-test-email.sh) fills this in when its
+# test email arrives. "" = nobody yet (do step 3, or give --email ADDR).
+snap_email_to: ""
 
 # Always send a copy to these addresses (as well as the "cc" in
 # input/request.json). For example: ["team@example.com", "boss@example.com"]

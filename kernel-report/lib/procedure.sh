@@ -138,8 +138,9 @@ procedure_yesno() {
 
 #######################################
 # The address the report goes to: --email ADDR, else the one step 3 tested
-# (input/email.txt); none with --no-email, or when the send_email setting
-# is false (then only --email sends).
+# (the <tool>_email_to setting in settings/settings.yml; from older
+# versions: input/email.txt); none with --no-email, or when the send_email
+# setting is false (then only --email sends).
 # Arguments:
 #   --email's value (may be ""), and true for --no-email.
 # Outputs:
@@ -147,10 +148,16 @@ procedure_yesno() {
 #######################################
 procedure_email_to() {
   local saved="${PROCEDURE_ANSIBLE%/ansible}/input/email.txt"
+  local to
   [[ "${2:-false}" == true ]] && return 0
   [[ -n "$1" ]] && { printf '%s' "$1"; return 0; }
   [[ "$(procedure_setting "${PROCEDURE_SEND_EMAIL_SETTING}" true)" == false ]] && return 0
-  [[ -s "${saved}" ]] && head -n 1 "${saved}" | tr -d '[:space:]'
+  to="$(procedure_setting "${PROCEDURE_EMAIL_TO_SETTING}" "")"
+  if [[ -n "${to}" ]]; then
+    printf '%s' "${to}"
+  elif [[ -s "${saved}" ]]; then
+    head -n 1 "${saved}" | tr -d '[:space:]'
+  fi
   return 0
 }
 
@@ -236,10 +243,22 @@ procedure_inventory_setting_line() {
 #   0 if saved.
 #######################################
 procedure_save_inventory_setting() {
+  procedure_save_setting "${PROCEDURE_INVENTORY_SETTING}" "${1/#${HOME}\//\~/}"
+}
+
+#######################################
+# Saves one setting in settings/settings.yml: its line becomes
+#   NAME: "VALUE"
+# (the comments around it are kept).
+# Arguments:
+#   The setting's name, and its value.
+# Returns:
+#   0 if saved; 1 if settings.yml has no such setting.
+#######################################
+procedure_save_setting() {
   local settings="${PROCEDURE_ANSIBLE%/ansible}/settings/settings.yml"
-  local value="${1/#${HOME}\//\~/}"
-  grep -q "^${PROCEDURE_INVENTORY_SETTING}:" "${settings}" || return 1
-  VALUE="${value}" NAME="${PROCEDURE_INVENTORY_SETTING}" python3 - "${settings}" <<'PY'
+  grep -q "^$1:" "${settings}" || return 1
+  VALUE="$2" NAME="$1" python3 - "${settings}" <<'PY'
 import os, re, sys
 path = sys.argv[1]
 text = open(path).read()

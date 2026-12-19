@@ -79,8 +79,8 @@ What you edit is in two folders:
     in `settings/settings.yml`; step 2 can do it for you)
   - `request.json`: optional: a ticket (on the report), and who gets a
     copy of the email (cc)
-  - `email.txt`: the address that passed the email test (made by step 3)
-- `settings/settings.yml`: how the tool behaves (all settings)
+- `settings/settings.yml`: how the tool behaves (all settings), and the address
+  that passed the email test (`snap_email_to`, saved by step 3)
 
 The rest is in folders you do not need to touch: `checks/` (the single
 checks), `docs/`, `lib/` (helper programs), `ansible/` (the playbook, its

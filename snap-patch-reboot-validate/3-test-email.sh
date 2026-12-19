@@ -17,7 +17,8 @@
 #   ./3-test-email.sh
 #   ./3-test-email.sh -h | --help
 #
-# When the test email arrives, its address is saved in input/email.txt:
+# When the test email arrives, its address is saved in settings/settings.yml
+# (the <tool>_email_to setting):
 # the reports are emailed there.
 #
 # Exit status: 0 = the test email arrived, or no address was given (no
@@ -75,7 +76,9 @@ main() {
 
   echo
   echo " A test email shows whether email works from this machine."
-  read -e -r -p "   Send it to (your email address): " to || no_email
+  # The address saved last time is typed in already: Enter keeps it.
+  read -e -r -i "$(procedure_setting "${PROCEDURE_EMAIL_TO_SETTING}" "")" \
+    -p "   Send it to (your email address): " to || no_email
   to="${to// /}"
   if [[ -z "${to}" ]]; then
     echo "   No test email sent. Do this step again any time to test."
@@ -90,12 +93,14 @@ main() {
   echo
   echo " Look in the inbox of ${to} (and its spam folder; it can take a minute)."
   if procedure_yesno " Did the test email arrive?"; then
-    # The address that works is the one for the reports: input/email.txt
-    # (git ignores it). --email ADDR on a run still wins.
-    printf '%s\n' "${to}" > "${HERE}/input/email.txt"
+    # The address that works is the one for the reports: the
+    # <tool>_email_to setting. --email ADDR on a run still wins.
+    procedure_save_setting "${PROCEDURE_EMAIL_TO_SETTING}" "${to}" \
+      && rm -f "${HERE}/input/email.txt"
     echo
     echo " Email works. Every report will now be emailed there."
-    echo "   Saved: ${to} (in input/email.txt; do this step again to change it)"
+    echo "   Saved: ${to}"
+    echo "   (in settings/settings.yml: ${PROCEDURE_EMAIL_TO_SETTING}; do this step again to change it)"
     procedure_next 4a
     exit 0
   fi

@@ -223,7 +223,8 @@ $ ./3-test-email.sh
 - Email here: it asks for your address and sends a test email.
   Look in your inbox (and spam folder), then answer the question
   "Did the test email arrive?"   y  or  n
-  If you answer y, the address is saved (in input/email.txt): from
+  If you answer y, the address is saved (in settings/settings.yml,
+  as snap_email_to): from
   then on, every report is emailed there. To change it, do this step
   again; for one run only, type --email ADDR (or --no-email).
 - No email here (or the test did not arrive): that is fine. Each
@@ -561,7 +562,8 @@ optional; give both the same ones):
                      snap_inventory_file, else input/inventory.ini)
 -l NAME,NAME         only these servers
 --email ADDRESS      email the report there (default: the address
-                     the email test saved, input/email.txt)
+                     the email test saved, snap_email_to
+                     in settings/settings.yml)
 -r FILE              the request file: ticket, cc
                      (default: input/request.json)
 -o FOLDER            where reports go (default: where you are;
@@ -660,7 +662,6 @@ input/                     what each run works on:
   inventory.ini            your servers             <- you edit this
   request.json             optional: ticket, cc (see
                            OPTIONAL in PREPARE)     <- you may edit
-  email.txt                the address step 3 tested (made by step 3)
 settings/                  how the tool behaves:
   settings.yml             all settings             <- you may edit
                            (keep the customer name and email

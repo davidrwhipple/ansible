@@ -24,6 +24,7 @@ readonly PROCEDURE_RUN_EXAMPLE=""
 readonly PROCEDURE_SENDMAIL_SETTING="kernel_sendmail_program"
 readonly PROCEDURE_INVENTORY_SETTING="kernel_inventory_file"
 readonly PROCEDURE_SEND_EMAIL_SETTING="kernel_send_email"
+readonly PROCEDURE_EMAIL_TO_SETTING="kernel_email_to"
 # The quick checks of steps 2 and later that 1-requirements.sh --preflight
 # runs before every step-4 run (as well as step 1's).
 readonly PROCEDURE_PREFLIGHT_CHECKS=(2a-ssh-key.sh 3a-mail.sh)

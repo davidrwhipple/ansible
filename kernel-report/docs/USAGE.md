@@ -194,7 +194,8 @@ $ ./3-test-email.sh
 - Email here: it asks for your address and sends a test email.
   Look in your inbox (and spam folder), then answer the question
   "Did the test email arrive?"   y  or  n
-  If you answer y, the address is saved (in input/email.txt): from
+  If you answer y, the address is saved (in settings/settings.yml,
+  as kernel_email_to): from
   then on, every report is emailed there. To change it, do this step
   again; for one run only, type --email ADDR (or --no-email).
 - No email here (or the test did not arrive): that is fine. Each
@@ -400,7 +401,8 @@ $ grep -i -A3 'fatal\|unreachable' <the log file>
 -r FILE        the request file: ticket, cc (default:
                input/request.json)
 --email ADDR   email the report to ADDR (default: the address
-               step 3 tested, input/email.txt)
+               step 3 tested, kernel_email_to in
+               settings/settings.yml)
 --no-email     write the report, but do not email it
 -y             ask nothing (for cron): stop if this machine misses
                something, instead of offering to install it
@@ -441,7 +443,6 @@ input/                     what each run works on:
   inventory.ini            your servers             <- you edit this
   request.json             optional: ticket, cc (see
                            OPTIONAL in PREPARE)     <- you may edit
-  email.txt                the address step 3 tested (made by step 3)
 settings/                  how the tool behaves:
   settings.yml             all settings             <- you may edit
                            (keep the customer name and email
